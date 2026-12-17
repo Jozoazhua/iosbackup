@@ -23,6 +23,7 @@ jobs:
       build_date: ${{ steps.release.outputs.build_date }}
       commit: ${{ steps.release.outputs.commit }}
       source_url: ${{ steps.release.outputs.source_url }}
+    if: github.repository == 'razeencheng/iosbackup'
     steps:
       - name: Checkout release tag
         # actions/checkout v7.0.1

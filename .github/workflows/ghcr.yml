@@ -1,0 +1,73 @@
+name: Publish backup image to GHCR
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'Jozoazhua/iosbackup'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Check release metadata and test the tagged source
+        run: |
+          test "$(./scripts/read_release_manifest.sh release/manifest.env IOSBK_VERSION)" = "$GITHUB_REF_NAME"
+          test "$(./scripts/read_release_manifest.sh release/manifest.env IOSBK_SOURCE_URL)" = "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          ./scripts/check_public_repo.sh --directory .
+          ./scripts/verify_licensing.sh
+          go vet ./...
+          go test ./...
+          node --test internal/app/testdata/*.test.js
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/jozoazhua/iosbackup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: ./scripts/read_release_manifest.sh release/manifest.env >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          image: docker.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+        with:
+          version: v0.36.1
+          driver-opts: image=docker.io/moby/buildkit@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+          build-args: |
+            IOSBK_VERSION=${{ github.ref_name }}
+            IOSBK_BUILD_DATE=${{ env.IOSBK_BUILD_DATE }}
+            IOSBK_COMMIT=${{ github.sha }}
+            IOSBK_SOURCE_URL=${{ env.IOSBK_SOURCE_URL }}
+      - name: Verify published platforms
+        run: |
+          docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME" --raw |
+            jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'

@@ -1520,6 +1520,9 @@ func validateReleaseWorkflowSafety(workflow string) error {
 			if !controlled {
 				continue
 			}
+			if job.name == "validate" && field == "if: github.repository == 'razeencheng/iosbackup'" {
+				continue
+			}
 			if key == "timeout-minutes" && field == "timeout-minutes: "+spec.timeout {
 				continue
 			}
