@@ -353,7 +353,11 @@ func (m *backupIndexCoordinator) run(ctx context.Context, j *backupIndexJob) {
 	var produce backupIndexProducer
 	overviewErr := sourceErr
 	if sourceErr == nil {
+		src.objectSizes = make(map[string]int64)
 		overview, produce, overviewErr = m.read(ctx, src)
+		if overviewErr != nil {
+			src.objectSizes = nil
+		}
 	} else if errors.Is(sourceErr, errBackupIndexMissing) {
 		overview.Status = "missing"
 	}

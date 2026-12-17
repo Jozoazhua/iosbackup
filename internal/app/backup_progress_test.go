@@ -237,3 +237,32 @@ func assertBackupProgressState(t *testing.T, app *application, udid string, want
 
 func float64Ptr(v float64) *float64 { return &v }
 func int64Ptr(v int64) *int64       { return &v }
+
+func TestBackupNativeTransferSpeed(t *testing.T) {
+	app := newBackupControlTestApp(t)
+	start := app.nowTime().Add(-2 * time.Second)
+	app.startBackupProgress("CONTROL", start)
+	var a backupActivity
+	observe := func(record string, at time.Time) int64 {
+		update, internal := a.observe("IOSBK_ACTIVITY "+record, "STDERR", at)
+		if !internal {
+			t.Fatal("native status must stay internal")
+		}
+		app.applyBackupProgressUpdate("CONTROL", update, at)
+		return update.BytesPerSecond
+	}
+	if observe("100 receiving", start) != 0 || observe("2000100 receiving", start.Add(time.Second)) != 2000000 {
+		t.Fatal("expected speed from consecutive receiving samples")
+	}
+	progress := app.buildStatusSnapshot().Devices[0].BackupProgress
+	if progress.BytesPerSecond != 2000000 || progress.PhaseSeconds < 2 {
+		t.Fatalf("status did not report transfer metrics: %+v", progress)
+	}
+	if observe("3000100 sending", start.Add(2*time.Second)) != 0 || observe("4000100 sending", start.Add(9*time.Second)) != 0 {
+		t.Fatal("changed direction or stale sample contributed to speed")
+	}
+	observe("4000101 waiting_device", start.Add(10*time.Second))
+	if app.buildStatusSnapshot().Devices[0].BackupProgress.BytesPerSecond != 0 {
+		t.Fatal("waiting must hide transfer speed")
+	}
+}

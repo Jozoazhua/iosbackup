@@ -302,12 +302,18 @@ func (a *backupActivity) observe(line, stream string, at time.Time) (backupProgr
 		if seq < a.sequence {
 			return backupProgressUpdate{}, true
 		}
+		// 只比较同一传输方向的原生计数。等待阶段的消息计数和文件进度条不代表吞吐量。
+		update := backupProgressUpdate{Phase: parts[2]}
+		if a.native && a.phase == parts[2] && (a.phase == "sending" || a.phase == "receiving") && !a.last.Before(a.phaseStarted) {
+			if elapsed := at.Sub(a.last); elapsed >= 250*time.Millisecond && elapsed <= 5*time.Second {
+				update.BytesPerSecond = int64(float64(seq-a.sequence) / elapsed.Seconds())
+			}
+		}
 		a.native = true
 		if a.phase != parts[2] {
 			a.phaseStarted = at
 		}
 		a.phase = parts[2]
-		update := backupProgressUpdate{Phase: a.phase}
 		if seq > a.sequence {
 			a.sequence = seq
 			a.last = at

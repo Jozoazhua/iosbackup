@@ -192,6 +192,9 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 			backupLog("event=backup.stopped")
 			return
 		}
+		if job.automatic && app.rootCtx.Err() == nil {
+			app.saveAutoBackupFailure(job)
+		}
 		app.addWarnLog(udid, backupSessionLog(job.id, app.formatBackupFailureLog(job, retErr)))
 	}()
 	app.broadcastStatus()
@@ -317,6 +320,7 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 	}
 	if cfg := app.configs[udid]; cfg != nil {
 		cfg.LastBackup = at
+		cfg.AutoRetry = autoBackupRetry{}
 		cfg.LastBackupConnection = connTypeFromDesc(device.Connection)
 		if current := app.devices[udid]; current != nil {
 			if name := current.knownName(); name != "" {
@@ -336,6 +340,25 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 	check = &result
 	app.finishBackupHistory(job, history, check, executionAt)
 	return nil
+}
+
+func (app *application) saveAutoBackupFailure(job *backupJob) {
+	app.configPersistMu.Lock()
+	app.mu.Lock()
+	cfg := app.configs[job.udid]
+	cfg.recordAutoFailure(job.startedAt, app.nowTime())
+	snapshot := *cfg
+	app.overlayBackupHoldUnsafe(&snapshot)
+	app.mu.Unlock()
+
+	err := app.configStore.Put(snapshot)
+	app.configPersistMu.Unlock()
+	if err != nil {
+		app.addWarnLog(job.udid, backupSessionLog(job.id, fmt.Sprintf("event=backup.retry_save_failed error=%v", err)))
+	}
+	r := snapshot.AutoRetry
+	app.addLog(job.udid, backupSessionLog(job.id, fmt.Sprintf("event=backup.retry failures=%d exhausted=%t retry_at=%s",
+		r.Failures, r.RetryAt.IsZero(), app.formatTimestamp(r.RetryAt))))
 }
 
 // readBackupOutput 读取备份输出
@@ -359,8 +382,8 @@ func (app *application) readBackupOutput(udid, sessionID string, pipe interface{
 		return
 	}
 
-	var lastProgressUpdate time.Time
-	err := consumeBoundedLines(reader, func(line string, carriageReturn bool) error {
+	var output backupOutputLog
+	err := consumeBoundedLines(reader, func(line string, _ bool) error {
 		if len(observers) > 0 {
 			if observers[0](line, logType) {
 				return nil
@@ -370,18 +393,11 @@ func (app *application) readBackupOutput(udid, sessionID string, pipe interface{
 				app.applyBackupProgressUpdate(udid, update, app.nowTime(), sessionID)
 			}
 		}
-		shouldLog := !carriageReturn
-		if carriageReturn {
-			isProgress := strings.Contains(line, "%") || strings.Contains(line, "[")
-			now := app.nowTime()
-			shouldLog = !isProgress || now.Sub(lastProgressUpdate) > 5*time.Second ||
-				strings.Contains(line, "Finished") || strings.Contains(line, "Receiving") || strings.Contains(line, "Sending")
-			if shouldLog && isProgress {
-				lastProgressUpdate = now
+		// 观察器先消费所有原始行，日志采样不影响实时进度、超时检测和错误诊断。
+		if currentLogLevel <= logLevelInfo {
+			if message := output.message(line, time.Now()); message != "" {
+				app.addLog(udid, backupSessionLog(sessionID, fmt.Sprintf("[%s] %s", logType, message)))
 			}
-		}
-		if shouldLog {
-			app.addLog(udid, backupSessionLog(sessionID, fmt.Sprintf("[%s] %s", logType, line)))
 		}
 		return nil
 	})

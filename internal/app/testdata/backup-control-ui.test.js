@@ -66,3 +66,37 @@ for(const language of ['en','zh-CN'])test('stop warning follows the selected tas
  patch(app,{...running,backup_storage_mode:'history'});
  assert.equal(app.get('stopBackupRisk').textContent,catalogs[language]['control.stopRiskHistory'],'same-task status resolves an initially unknown mode');
 });
+
+test('retry notices follow the window, eligibility, pause and language',()=>{
+ const app=setup(),notice=app.get('autoRetry-PHONE');
+ app.api.setLocale('zh-CN');
+ patch(app,{auto_backup_retry:{remaining:3,retry_at:'2026-12-18T00:04:00+08:00'}});
+ assert.equal(notice.classList.contains('hidden'),false);
+ assert.match(notice.textContent,/剩余 3 次/);
+ assert.match(notice.textContent,/00:04/);
+ patch(app,{auto_backup_retry:{remaining:1}});
+ assert.match(notice.textContent,/等待满足备份条件/);
+ patch(app,{auto_backup_retry:{remaining:0}});
+ assert.equal(notice.textContent,catalogs['zh-CN']['control.retryNextWindow']);
+ app.api.setLocale('en');
+ assert.equal(notice.textContent,catalogs.en['control.retryNextWindow']);
+ patch(app,{auto_backup_hold:true,auto_backup_retry:{remaining:1}});
+ assert.equal(notice.classList.contains('hidden'),true);
+ patch(app,{backup_state:'succeeded'});
+ assert.equal(notice.classList.contains('hidden'),true);
+});
+
+test('show protocol throughput and phase duration only during the applicable stage',()=>{
+ const app=setup();
+ app.api.setLocale('zh-CN');
+ const active={backing_up:true,active_operation:'backup',backup_job_active:true,backup_state:'running'};
+ const progress={state:'running',phase:'receiving',phase_seconds:125,bytes_per_second:2500000};
+ patch(app,{...active,backup_progress:progress});
+ const activity=app.get('bkprogress-activity-PHONE');
+ assert.match(activity.textContent,/2\.5 MB\/s/);
+ assert.match(activity.textContent,/本阶段已用 2:05/);
+ patch(app,{...active,backup_progress:{...progress,phase:'waiting_device'}});
+ assert.doesNotMatch(activity.textContent,/MB\/s/);
+ patch(app,{backup_state:'failed',backup_progress:{...progress,state:'failed'}});
+ assert.doesNotMatch(activity.textContent,/MB\/s|2:05/);
+});

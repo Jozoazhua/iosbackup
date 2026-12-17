@@ -8,11 +8,15 @@ This project follows Semantic Versioning. Release dates and source metadata are 
 
 - View storage by category and app, rank large files and expand their paths in the backup browser.
 - Analyze encrypted backups with the saved backup password. Analysis is read-only.
+- Retry failed scheduled backups after 5, 15 and 30 minutes within the same window. Show remaining retries, transfer speed and stage duration on the device card.
+- Reduce directory scans when preparing history copies, reuse file sizes during analysis and limit repetitive progress logs.
 
 ### 中文
 
 - 按照片、视频、消息等分类及 App 查看备份占用，查看大文件排行并展开文件路径。
 - 支持使用已保存的备份密码分析加密备份。分析过程只读。
+- 计划备份失败后，在同一时段内分别等待 5、15、30 分钟，最多重试三次。设备卡片显示剩余重试次数、传输速度和阶段耗时。
+- 减少历史副本准备时的目录遍历，分析时复用文件大小，合并重复的进度日志。
 
 ## v1.6.0
 

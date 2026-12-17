@@ -46,6 +46,12 @@ Windows use the deployment `TZ` (default `Asia/Shanghai`), regardless of browser
 
 ![Completed backup status](images/05-iosbk-backup-success.png)
 
+### Automatic retries
+
+After an automatic backup fails, the scheduler retries up to three times per device in the same window. It waits at least **5, 15, then 30 minutes** from the end of each failed attempt. The usual schedule, battery, charging and connection checks still apply. After three failed retries, attempts stop until the next window. Overnight windows count from their start date. Saved retry state survives a restart.
+
+Offline devices, failed preflight checks, busy devices and manual stops do not use a retry. You can start a manual backup during the wait. A manual failure does not use a retry. Any successful backup clears the retry count and restarts the regular interval. Stopping a backup manually still puts the schedule on hold.
+
 
 ## If it does not start, fails, or needs to be paused
 

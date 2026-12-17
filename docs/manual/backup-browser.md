@@ -79,6 +79,8 @@ See [Encryption and credentials](encryption.md), [Devices and storage](device-st
 
 Open the device's **Task records** tab, filter by type or result, and select a job to inspect its requested mode, execution outcome, phase events and last confirmed backup activity. Records survive restarts and remain available while the device is offline. Page refreshes and connection heartbeats do not advance backup activity time.
 
+The device card shows live progress. Task records sample routine progress every 30 seconds and group rapid transfers and device waits. Authorization prompts, stop requests and outcomes are recorded immediately. At `INFO`, container logs report the first overall percentage, then at most one increase per 30 seconds. The first 100% is logged immediately. Check the final result to confirm success.
+
 Each page contains up to 5 records. Use **Previous / Next** without total page counts. Changing filters starts at the first page; closing task details preserves your page. When new tasks arrive while browsing, use **New records · View latest** to return to the newest records.
 
 The page displays up to 1,000 recent events. **Copy logs** produces readable text; **Download logs** exports a JSONL summary and all retained events. Retention is up to 30 days, capped by 1,000 completed jobs, 10,000 events / 1 MiB per job, and a 256 MiB total budget, whichever is reached first. Active summaries are protected separately; atomic writes need temporary space. Corrupt or orphaned records also have age and capacity limits. Truncation, expiration and saving failures are shown explicitly; exporting cannot recover already-pruned events. Review device names and identifiers in the summary before sharing it.

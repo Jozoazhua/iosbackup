@@ -110,7 +110,7 @@ func (limit plistReadLimit) readBackupIndexOverview(ctx context.Context, source 
 	if !found {
 		return result, plistCorrupt(errors.New("backup metadata absent"))
 	}
-	size, err := originalBackupSizeRoot(ctx, root)
+	size, err := scanBackupSize(ctx, root.FS(), source.objectSizes)
 	if err != nil {
 		return result, err
 	}

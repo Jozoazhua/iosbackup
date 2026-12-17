@@ -361,6 +361,7 @@
           </div>
         </div>
 
+        <div id="autoRetry-{{$d.UDID}}" class="backup-hold-banner hidden" role="status"></div>
         <div id="backupHold-{{$d.UDID}}" class="backup-hold-banner{{if not $cfg.AutoBackupHold}} hidden{{end}}" role="status">
           <span id="backupHoldMessage-{{$d.UDID}}" data-i18n="control.holdHint">{{t $.Locale "control.holdHint"}}</span>
           <button id="retryHold-{{$d.UDID}}" type="button" class="backup-control-link hidden" onclick="retryBackupHold('{{$d.UDID}}')" data-i18n="control.retrySave">{{t $.Locale "control.retrySave"}}</button>
@@ -2242,6 +2243,15 @@ function renderBackupControl(d){
   }
   var advanced=document.getElementById('backupAdvanced-'+u);
   if(advanced)advanced.disabled=starting||busy||running||unavailable||pending;
+  var notice=document.getElementById('autoRetry-'+u);
+  if(notice){
+    var plan=!d.auto_backup_hold&&!running&&d.auto_backup_retry;
+    notice.classList.toggle('hidden',!plan);
+    if(plan){
+      var retryKey=!plan.remaining?'control.retryNextWindow':(plan.retry_at?'control.retryScheduled':'control.retryReady');
+      setLiveText(notice,tr(retryKey,{remaining:plan.remaining,time:plan.retry_at?IOSBKI18n.formatDate(plan.retry_at):''}));
+    }
+  }
   var banner=document.getElementById('backupHold-'+u);
   if(banner)banner.classList.toggle('hidden',!d.auto_backup_hold);
   var message=document.getElementById('backupHoldMessage-'+u);

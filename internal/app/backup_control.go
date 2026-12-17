@@ -149,7 +149,7 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 	if cfg == nil {
 		return nil, i18n.NewError(i18n.ConfigInvalid, nil)
 	}
-	if automatic && !cfg.AutoBackupEnabled {
+	if automatic && (!cfg.AutoBackupEnabled || !cfg.retryAllowed(app.nowTime())) {
 		return nil, i18n.NewError(i18n.Busy, nil)
 	}
 	if automatic && app.backupHoldUnsafe(udid).Held {
@@ -175,7 +175,7 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 	state.BackupState, state.BackupErrorCode, state.LastBackupError = backupStateStarting, "", ""
 	state.LastBackupMessageCode, state.LastBackupMessageParams = "", nil
 	app.deviceOperationStates[udid] = state
-	app.backupProgress[udid] = backupProgress{State: backupProgressPreparing, Phase: "preparing", UpdatedAt: app.nowTime()}
+	app.backupProgress[udid] = backupProgress{State: backupProgressPreparing, Phase: "preparing", PhaseStartedAt: job.startedAt, UpdatedAt: job.startedAt}
 	accepted = true
 	return job, nil
 }

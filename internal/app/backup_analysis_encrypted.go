@@ -153,7 +153,7 @@ func (m *backupIndexCoordinator) analyzeEncryptedBackup(ctx context.Context, src
 		if row.Flags != 1 {
 			return nil
 		}
-		size, err := backupObjectSize(root, row.FileID)
+		size, err := src.backupObjectSize(root, row.FileID)
 		if err != nil {
 			return err
 		}

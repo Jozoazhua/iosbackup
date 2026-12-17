@@ -74,10 +74,10 @@ func originalEntry(path string) bool {
 
 // walkTree 使用有界目录批次；拒绝链接和特殊文件。调用方持有来源读占用。
 func walkTree(ctx context.Context, root *os.Root, visit func(string, os.FileInfo) error) error {
-	return walkTreeDepth(ctx, root, 0, visit)
+	return walkTreeDepth(ctx, root, 0, nil, visit)
 }
 
-func walkTreeDepth(ctx context.Context, root *os.Root, initialDepth int, visit func(string, os.FileInfo) error) error {
+func walkTreeDepth(ctx context.Context, root *os.Root, initialDepth int, leaveDir, visit func(string, os.FileInfo) error) error {
 	var walk func(string, int) error
 	walk = func(path string, depth int) error {
 		if err := ctx.Err(); err != nil {
@@ -120,6 +120,9 @@ func walkTreeDepth(ctx context.Context, root *os.Root, initialDepth int, visit f
 				}
 			}
 			if errors.Is(readErr, io.EOF) {
+				if leaveDir != nil {
+					return leaveDir(path, info)
+				}
 				return nil
 			}
 			if readErr != nil {
@@ -130,10 +133,10 @@ func walkTreeDepth(ctx context.Context, root *os.Root, initialDepth int, visit f
 	return walk(".", initialDepth)
 }
 func stampTree(ctx context.Context, root *os.Root) (treeStamp, error) {
-	return stampTreeProgress(ctx, root, nil)
+	return stampTreeProgress(ctx, root, true, nil)
 }
 
-func stampTreeProgress(ctx context.Context, root *os.Root, progress func(treeStamp)) (treeStamp, error) {
+func stampTreeProgress(ctx context.Context, root *os.Root, persistent bool, progress func(treeStamp)) (treeStamp, error) {
 	var stamp treeStamp
 	err := walkTree(ctx, root, func(path string, info os.FileInfo) error {
 		// 目录枚举顺序不参与摘要；包含实体和变更时间，识别等长改写及替换。
@@ -166,10 +169,15 @@ func stampTreeProgress(ctx context.Context, root *os.Root, progress func(treeSta
 			}
 		}
 		sum := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%d\x00%d\x00%s\x00%s", path, info.Size(), info.Mode(), info.ModTime().UnixNano(), fileIdentity(info), metadata)))
-		stable := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%d\x00%d\x00%s\x00%s", path, info.Size(), info.Mode(), info.ModTime().UnixNano(), persistentFileIdentity(info), metadata)))
 		for i := range stamp.Digest {
 			stamp.Digest[i] ^= sum[i]
-			stamp.PersistentDigest[i] ^= stable[i]
+		}
+		// 工作副本只在同一次复制中比对，跨挂载的持久摘要仅用于事务。
+		if persistent {
+			stable := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%d\x00%d\x00%d\x00%s\x00%s", path, info.Size(), info.Mode(), info.ModTime().UnixNano(), persistentFileIdentity(info), metadata)))
+			for i := range stamp.PersistentDigest {
+				stamp.PersistentDigest[i] ^= stable[i]
+			}
 		}
 		if info.IsDir() {
 			stamp.Directories++
@@ -251,7 +259,7 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 		return report, err
 	}
 	defer src.Close()
-	before, err := stampTreeProgress(ctx, src, func(st treeStamp) { report.ScannedFiles = st.Files; emit(false) })
+	before, err := stampTreeProgress(ctx, src, false, func(st treeStamp) { report.ScannedFiles = st.Files; emit(false) })
 	if err != nil {
 		return report, err
 	}
@@ -299,7 +307,19 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 	buffer := make([]byte, 128<<10)
 	report.Phase = "copying"
 	emit(true)
-	err = walkTree(ctx, src, func(path string, info os.FileInfo) error {
+	// 子目录完成后恢复目录时间，避免随后创建子项改变时间。
+	restoreDir := func(path string, info os.FileInfo) error {
+		f, err := dst.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if err = f.Chmod(info.Mode().Perm()); err != nil {
+			return err
+		}
+		return setFileTime(f, info.ModTime())
+	}
+	err = walkTreeDepth(ctx, src, 0, restoreDir, func(path string, info os.FileInfo) error {
 		if info.IsDir() {
 			if path != "." {
 				return dst.Mkdir(path, 0700)
@@ -350,7 +370,7 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 			} else {
 				report.Mode = "copy"
 			}
-			if err = copyBytes(ctx, writer, in, buffer); err != nil {
+			if err = copyBytes(ctx, writer, io.LimitReader(in, initial.Size()), buffer); err != nil {
 				return err
 			}
 		}
@@ -393,28 +413,13 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 	}
 	report.Phase, report.ScannedFiles = "verifying", 0
 	emit(true)
-	after, err := stampTreeProgress(ctx, src, func(st treeStamp) { report.ScannedFiles = st.Files; emit(false) })
+	after, err := stampTreeProgress(ctx, src, false, func(st treeStamp) { report.ScannedFiles = st.Files; emit(false) })
 	if err != nil {
 		return report, err
 	}
 	if before != after {
 		return report, ErrChanged
 	}
-	// 子目录完成后恢复目录时间，避免随后创建子项改变时间。
-	err = walkTree(ctx, src, func(path string, info os.FileInfo) error {
-		if !info.IsDir() {
-			return nil
-		}
-		f, err := dst.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		if err = f.Chmod(info.Mode().Perm()); err != nil {
-			return err
-		}
-		return setFileTime(f, info.ModTime())
-	})
 	if report.ClonedFiles == report.Files && report.Files > 0 {
 		report.Mode = "clone"
 	} else if report.ClonedFiles > 0 {
@@ -550,7 +555,7 @@ func syncTree(ctx context.Context, root *os.Root) error {
 		return err
 	}
 	// 此处根目录是对象容器，UDID 目录才对应复制和摘要扫描的深度零。
-	return walkTreeDepth(ctx, root, -1, func(path string, info fs.FileInfo) error {
+	return walkTreeDepth(ctx, root, -1, nil, func(path string, info fs.FileInfo) error {
 		stat, ok := info.Sys().(*syscall.Stat_t)
 		if !ok || (!info.IsDir() && stat.Nlink != 1) {
 			return ErrUnsafe

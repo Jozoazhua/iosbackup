@@ -14,6 +14,46 @@ type deviceStatus struct {
 	IsOnline         bool
 }
 
+var autoRetryDelays = [...]time.Duration{5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
+
+type autoBackupRetry struct {
+	Window   string    `json:"window"`
+	Failures int       `json:"failures"`
+	RetryAt  time.Time `json:"retry_at,omitzero"`
+}
+
+// 跨午夜的时段归到开始日，避免凌晨重新获得三次重试。
+func (cfg backupConfig) windowDate(at time.Time) string {
+	if at.Format("15:04") < cfg.StartTime {
+		at = at.AddDate(0, 0, -1)
+	}
+	return at.Format(time.DateOnly)
+}
+
+func (cfg backupConfig) retryAllowed(now time.Time) bool {
+	r := cfg.AutoRetry
+	return r.Failures == 0 || r.Window != cfg.windowDate(now) ||
+		(r.Failures <= len(autoRetryDelays) && !now.Before(r.RetryAt))
+}
+
+func (cfg backupConfig) autoBackupDue(now time.Time) bool {
+	return inBackupWindow(now, cfg.StartTime, cfg.EndTime) &&
+		now.Sub(cfg.LastBackup) >= time.Duration(cfg.BackupInterval)*time.Hour && cfg.retryAllowed(now)
+}
+
+func (cfg *backupConfig) recordAutoFailure(started, finished time.Time) {
+	window := cfg.windowDate(started)
+	r := &cfg.AutoRetry
+	if r.Window != window {
+		*r = autoBackupRetry{Window: window}
+	}
+	r.Failures++
+	r.RetryAt = time.Time{}
+	if r.Failures <= len(autoRetryDelays) {
+		r.RetryAt = finished.Add(autoRetryDelays[r.Failures-1])
+	}
+}
+
 // getOnlineDevicesWithStatus 通过双 socket 查询获取在线设备状态（USB 优先）。
 // USB 列表来自 usbmuxd2 默认 socket（不加 -n）；网络列表来自 netmuxd socket（-l -n）。
 func (app *application) getOnlineDevicesWithStatus() map[string]*deviceStatus {
@@ -49,15 +89,16 @@ func (app *application) autoBackupScheduler(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
-		// 获取当前在线设备列表
-		onlineDevices := app.getOnlineDevicesWithStatus()
-
 		configs := app.autoBackupCandidates()
-
-		// 检查每个启用自动备份的设备
+		now := app.nowTime()
+		var onlineDevices map[string]*deviceStatus
 		for udid, config := range configs {
-			// 检查设备是否在备份中或正在检查中，如果是则跳过
-			// 检查设备是否在线
+			if !config.autoBackupDue(now) {
+				continue
+			}
+			if onlineDevices == nil {
+				onlineDevices = app.getOnlineDevicesWithStatus()
+			}
 			if deviceStatus, exists := onlineDevices[udid]; exists {
 				if app.tryBeginAutoBackupCheck(udid) {
 					go app.checkAndBackup(udid, config, *deviceStatus)
@@ -72,6 +113,9 @@ func (app *application) autoBackupCandidates() map[string]backupConfig {
 	defer app.mu.RUnlock()
 	configs := make(map[string]backupConfig, len(app.configs))
 	for udid, config := range app.configs {
+		if app.backupInProgress[udid] || app.checkInProgress[udid] {
+			continue
+		}
 		if config != nil && config.AutoBackupEnabled && !app.backupHoldUnsafe(udid).Held && config.RemovedAt == nil && !app.deviceRemovalPending[udid] {
 			configs[udid] = *config
 		}
@@ -87,7 +131,7 @@ func (app *application) tryBeginAutoBackupCheck(udid string) bool {
 		return false
 	}
 	config := app.configs[udid]
-	if config == nil || !config.AutoBackupEnabled || app.backupHoldUnsafe(udid).Held {
+	if config == nil || !config.AutoBackupEnabled || app.backupHoldUnsafe(udid).Held || !config.autoBackupDue(app.nowTime()) {
 		return false
 	}
 	if app.connectionAdmissionUnsafe(app.devices[udid]) != nil {
@@ -122,17 +166,10 @@ func (app *application) checkAndBackup(udid string, config backupConfig, deviceS
 	}
 
 	now := app.nowTime()
-	if !inBackupWindow(now, config.StartTime, config.EndTime) {
-		return
+	if config.LastBackup.IsZero() {
+		config.LastBackup = device.LastBackup
 	}
-
-	// 检查距离上次备份的时间（优先使用配置中的时间）
-	lastBackupTime := config.LastBackup
-	if lastBackupTime.IsZero() {
-		lastBackupTime = device.LastBackup
-	}
-	timeSinceLastBackup := now.Sub(lastBackupTime)
-	if timeSinceLastBackup < time.Duration(config.BackupInterval)*time.Hour {
+	if !config.autoBackupDue(now) {
 		return
 	}
 

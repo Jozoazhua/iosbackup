@@ -321,7 +321,7 @@ func (s *backupIndexStore) prepare(ctx context.Context, src backupIndexSource, f
 		}
 		count++
 		if root != nil && record.Flags == 1 {
-			size, err := backupObjectSize(root, record.FileID)
+			size, err := src.backupObjectSize(root, record.FileID)
 			if err != nil {
 				return err
 			}

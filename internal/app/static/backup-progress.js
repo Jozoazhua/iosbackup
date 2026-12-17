@@ -153,6 +153,17 @@
       ? formatCurrentFile(progress)
       : (showFile ? tr(terminal ? 'progress.fileFinished' : 'progress.fileWaiting') : '');
     var activity = formatActivity(progress);
+    var details = [local && !terminal ? localSummary(local) : activity.text];
+    if (!terminal && currentMode !== 'stopping' && currentMode !== 'reconnecting') {
+      if (isNumber(progress.phase_seconds) && progress.phase_seconds > 0) {
+        var seconds = Math.floor(progress.phase_seconds);
+        var elapsed = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        details.unshift(tr('progress.phaseElapsed', {elapsed: elapsed}));
+      }
+      if ((progress.phase === 'receiving' || progress.phase === 'sending') && isNumber(progress.bytes_per_second) && progress.bytes_per_second > 0) {
+        details.unshift(formatBytes(progress.bytes_per_second) + '/s');
+      }
+    }
     return {
       mode: currentMode,
       terminal: terminal,
@@ -167,7 +178,7 @@
       showFile: showFile,
       currentFileText: currentFileText,
       hasActivity: activity.hasTimestamp,
-      activityText: local && !terminal ? localSummary(local) : activity.text
+      activityText: details.join(' · ')
     };
   }
 

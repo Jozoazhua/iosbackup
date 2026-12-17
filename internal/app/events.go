@@ -110,6 +110,7 @@ type deviceStatusDTO struct {
 	PairingError              string             `json:"pairing_error"`
 	BackupState               string             `json:"backup_state"`
 	BackupJobID               string             `json:"backup_job_id"`
+	AutoBackupRetry           *retryStatusDTO    `json:"auto_backup_retry,omitempty"`
 	AutoBackupHold            bool               `json:"auto_backup_hold"`
 	AutoBackupHoldVersion     string             `json:"auto_backup_hold_version"`
 	AutoBackupHoldPersistence string             `json:"auto_backup_hold_persistence"`
@@ -120,7 +121,30 @@ type deviceStatusDTO struct {
 	BackupProgress            *backupProgressDTO `json:"backup_progress,omitempty"`
 }
 
+type retryStatusDTO struct {
+	Remaining int    `json:"remaining"`
+	RetryAt   string `json:"retry_at,omitempty"`
+}
+
+func (cfg backupConfig) retryStatus(now time.Time) *retryStatusDTO {
+	r := cfg.AutoRetry
+	if !cfg.AutoBackupEnabled || r.Failures < 1 || r.Window != cfg.windowDate(now) || !inBackupWindow(now, cfg.StartTime, cfg.EndTime) {
+		return nil
+	}
+	retryAt := r.RetryAt.In(now.Location())
+	if r.Failures > len(autoRetryDelays) || cfg.windowDate(retryAt) != r.Window || !inBackupWindow(retryAt, cfg.StartTime, cfg.EndTime) {
+		return &retryStatusDTO{}
+	}
+	status := &retryStatusDTO{Remaining: len(autoRetryDelays) - r.Failures + 1}
+	if now.Before(r.RetryAt) {
+		status.RetryAt = retryAt.Format(time.RFC3339)
+	}
+	return status
+}
+
 type backupProgressDTO struct {
+	PhaseSeconds       int64                `json:"phase_seconds,omitempty"`
+	BytesPerSecond     int64                `json:"bytes_per_second,omitempty"`
 	Local              *backupLocalProgress `json:"local,omitempty"`
 	State              string               `json:"state"`
 	Phase              string               `json:"phase"`
@@ -185,6 +209,7 @@ func (app *application) buildStatusSnapshot() statusSnapshot {
 	activeTunnel := app.activeConnectorTunnelSnapshot()
 	app.mu.RLock()
 	defer app.mu.RUnlock()
+	now := app.nowTime()
 	devs := make([]deviceStatusDTO, 0, len(app.devices))
 	removedDeviceCount := 0
 	for _, config := range app.configs {
@@ -227,6 +252,14 @@ func (app *application) buildStatusSnapshot() statusSnapshot {
 				CurrentTotalBytes:  cloneOptionalInt64(progress.CurrentTotalBytes),
 				UpdatedAt:          updatedAt,
 			}
+			if progress.State == backupProgressRunning || progress.State == backupProgressPreparing {
+				if !progress.PhaseStartedAt.IsZero() {
+					progressDTO.PhaseSeconds = max(0, int64(now.Sub(progress.PhaseStartedAt)/time.Second))
+				}
+				if now.Sub(progress.LastActivityAt) <= 5*time.Second {
+					progressDTO.BytesPerSecond = progress.BytesPerSecond
+				}
+			}
 		}
 		var indexStatus *backupIndexBrief
 		if brief, ok := app.backupIndexStatuses[udid]; ok {
@@ -248,7 +281,12 @@ func (app *application) buildStatusSnapshot() statusSnapshot {
 			}
 			jobActive = !job.finished
 		}
+		var retry *retryStatusDTO
+		if cfg := app.configs[udid]; cfg != nil && !hold.Held && !jobActive {
+			retry = cfg.retryStatus(now)
+		}
 		devs = append(devs, deviceStatusDTO{
+			AutoBackupRetry: retry,
 			ActiveOperation: app.activeOperationUnsafe(udid),
 			BackupCheck:     app.backupCheckSnapshotUnsafe(udid), BackupCheckActive: app.backupChecks[udid] != nil,
 			BackupIndex: indexStatus, RequestedMode: requestedMode, ObservedMode: observedMode, BackupJobActive: jobActive,

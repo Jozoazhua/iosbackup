@@ -40,6 +40,9 @@ func (app *application) reportHistoryPreparation(job *backupJob, r backupstore.C
 			return
 		}
 		p := app.backupProgress[job.udid]
+		if p.Phase != "local_"+r.Phase {
+			p.PhaseStartedAt = at
+		}
 		p.State, p.Phase, p.Local, p.UpdatedAt = backupProgressPreparing, "local_"+r.Phase, local, at
 		app.backupProgress[job.udid] = p
 		app.mu.Unlock()
@@ -59,7 +62,8 @@ func (app *application) reportHistoryPreparation(job *backupJob, r backupstore.C
 func (app *application) connectBackupProgress(job *backupJob) {
 	app.mu.Lock()
 	if app.backupJobs[job.udid] == job && !job.finished {
-		app.backupProgress[job.udid] = backupProgress{State: backupProgressPreparing, Phase: "preparing", UpdatedAt: app.nowTime()}
+		at := app.nowTime()
+		app.backupProgress[job.udid] = backupProgress{State: backupProgressPreparing, Phase: "preparing", PhaseStartedAt: at, UpdatedAt: at}
 	}
 	app.mu.Unlock()
 	app.recordBackupActivity(job.id, backupProgressUpdate{Phase: "preparing"})

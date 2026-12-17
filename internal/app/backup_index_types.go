@@ -25,12 +25,13 @@ func (e *backupIndexReadError) Error() string { return e.Code + ": " + e.Err.Err
 func (e *backupIndexReadError) Unwrap() error { return e.Err }
 
 type backupIndexSource struct {
-	UDID        string `json:"udid"`
-	Directory   string `json:"-"`
-	Key         string `json:"key"`
-	Identity    string `json:"identity"`
-	Fingerprint string `json:"fingerprint"`
-	Epoch       uint64 `json:"epoch"`
+	objectSizes map[string]int64 // 仅在单次本地读取中复用，不写入索引。
+	UDID        string           `json:"udid"`
+	Directory   string           `json:"-"`
+	Key         string           `json:"key"`
+	Identity    string           `json:"identity"`
+	Fingerprint string           `json:"fingerprint"`
+	Epoch       uint64           `json:"epoch"`
 }
 
 type backupIndexOverview struct {

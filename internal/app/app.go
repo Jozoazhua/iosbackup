@@ -63,6 +63,7 @@ type backupConfig struct {
 	AutoBackupEnabled     bool               `json:"auto_backup_enabled"`
 	AutoBackupHold        bool               `json:"auto_backup_hold,omitempty"`
 	AutoBackupHoldVersion string             `json:"auto_backup_hold_version,omitempty"`
+	AutoRetry             autoBackupRetry    `json:"auto_backup_retry,omitzero"`
 	LastBackup            time.Time          `json:"last_backup"`
 	NetworkAddress        string             `json:"network_address,omitempty"`        // 可选：Wi-Fi/Tailscale IP（跨子网用）；零值安全
 	LastBackupConnection  string             `json:"last_backup_connection,omitempty"` // 上次备份的连接类型（usb/network）；零值安全

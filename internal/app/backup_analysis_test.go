@@ -222,3 +222,35 @@ func TestAnalysisAppNames(t *testing.T) {
 		t.Fatal("crossed source fingerprints")
 	}
 }
+
+func TestBackupAnalysisReusesOnlyShardedObjectSizes(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := root.Mkdir("ab", 0700); err != nil {
+		t.Fatal(err)
+	}
+	id, flat := strings.Repeat("ab", 20), strings.Repeat("c", 40)
+	for name, body := range map[string]string{"ab/" + id: "", flat: "123", "ab/" + flat: "bad shard", "Info.plist": "info"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := backupIndexSource{objectSizes: make(map[string]int64)}
+	total, err := scanBackupSize(t.Context(), root.FS(), src.objectSizes)
+	if err != nil || total != 16 || len(src.objectSizes) != 1 {
+		t.Fatalf("total=%d cache=%v err=%v", total, src.objectSizes, err)
+	}
+	if size, ok := src.objectSizes[id]; !ok || size != 0 {
+		t.Fatal("missing zero-byte object")
+	}
+	if size, err := src.backupObjectSize(root, flat); err != nil || size != 3 {
+		t.Fatalf("flat fallback: %d %v", size, err)
+	}
+	if size, err := src.backupObjectSize(root, strings.ToUpper(id)); err != nil || size != 0 {
+		t.Fatalf("sharded lookup: %d %v", size, err)
+	}
+}

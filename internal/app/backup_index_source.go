@@ -146,6 +146,13 @@ func originalBackupSizeRoot(ctx context.Context, root *os.Root) (int64, error) {
 }
 
 func originalBackupSizeFS(ctx context.Context, sourceFS fs.FS) (int64, error) {
+	return scanBackupSize(ctx, sourceFS, nil)
+}
+
+// 只缓存标准分片目录中的对象。旧版平铺目录和超过上限的文件仍逐个核验。
+const maxCachedBackupObjects = 128 << 10
+
+func scanBackupSize(ctx context.Context, sourceFS fs.FS, sizes map[string]int64) (int64, error) {
 	var total int64
 	err := fs.WalkDir(sourceFS, ".", func(p string, entry fs.DirEntry, walkErr error) error {
 		if err := ctx.Err(); err != nil {
@@ -173,6 +180,9 @@ func originalBackupSizeFS(ctx context.Context, sourceFS fs.FS) (int64, error) {
 		}
 		if !info.Mode().IsRegular() {
 			return indexReadError(i18n.BackupIndexUnsafeSource, errBackupIndexUnsafeSource, nil)
+		}
+		if sizes != nil && len(sizes) < maxCachedBackupObjects && len(p) == 43 && p[2] == '/' && p[:2] == p[3:5] {
+			sizes[p[3:]] = info.Size()
 		}
 		total, err = checkedBackupIndexSize(total, info.Size())
 		return err

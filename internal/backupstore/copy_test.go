@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func copyFixture(t *testing.T) (string, string) {
@@ -260,5 +261,28 @@ func TestCopyCloneCapacityBudgetAndFallback(t *testing.T) {
 				t.Fatal("full-copy fallback ignored space budget", err)
 			}
 		})
+	}
+}
+
+func TestCopyRestoresDirectoryMetadataAfterChildren(t *testing.T) {
+	src, dst := copyFixture(t)
+	at := time.Unix(1700000000, 0)
+	for _, name := range []string{"aa", "."} {
+		path := filepath.Join(src, name)
+		if err := os.Chmod(path, 0750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := CopyTree(t.Context(), src, dst, CopyOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"aa", "."} {
+		info, err := os.Stat(filepath.Join(dst, name))
+		if err != nil || !info.ModTime().Equal(at) || info.Mode().Perm() != 0750 {
+			t.Fatalf("%s metadata: %v %v", name, info, err)
+		}
 	}
 }

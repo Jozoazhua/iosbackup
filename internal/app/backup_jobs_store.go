@@ -189,8 +189,12 @@ func (s *backupJobStore) activity(id string, u backupProgressUpdate, at time.Tim
 		s.changedUnsafe(r)
 	}
 	phaseChanged := u.Phase != "" && u.Phase != r.LastPhase
-	if !phaseChanged && at.Sub(r.LastProgressAt) < 5*time.Second {
-		return
+	if at.Sub(r.LastProgressAt) < backupProgressLogInterval {
+		// 小文件传输会在收发与等待之间频繁切换。授权、本地准备等阶段仍立即记录。
+		transferring := r.LastPhase == "receiving" || r.LastPhase == "sending"
+		if !phaseChanged || (transferring && (u.Phase == "receiving" || u.Phase == "sending" || u.Phase == "waiting_device")) {
+			return
+		}
 	}
 	if !phaseChanged && u.OverallPercent == nil && u.CurrentBytes == nil {
 		return
@@ -336,7 +340,11 @@ func (s *backupJobStore) persist() {
 		if r.Dirty {
 			summary := r.Summary
 			summary.Persistence = "saved"
-			pending = append(pending, snapshot{summary, append([]backupJobEvent(nil), r.Events...), r.EventRevision, r.EventRevision != r.PersistedEventRevision})
+			p := snapshot{Summary: summary, EventRevision: r.EventRevision, WriteEvents: r.EventRevision != r.PersistedEventRevision}
+			if p.WriteEvents {
+				p.Events = append([]backupJobEvent(nil), r.Events...)
+			}
+			pending = append(pending, p)
 		}
 	}
 	s.mu.Unlock()

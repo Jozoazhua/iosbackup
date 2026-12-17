@@ -44,11 +44,14 @@ type backupAnalysisBuilder struct {
 
 // 仅用合法 fileID 定位对象，绝不将清单中的设备路径拼到宿主路径。
 // 与解包一致，优先分目录布局。-1 表示大小未知，保留真实的零字节文件。
-func backupObjectSize(root *os.Root, id string) (int64, error) {
+func (src backupIndexSource) backupObjectSize(root *os.Root, id string) (int64, error) {
 	if !backupFileIDPattern.MatchString(id) {
 		return -1, nil
 	}
 	id = strings.ToLower(id)
+	if size, ok := src.objectSizes[id]; ok {
+		return size, nil
+	}
 	dir, err := root.Lstat(id[:2])
 	if err == nil && !dir.IsDir() {
 		return -1, errBackupIndexUnsafeSource

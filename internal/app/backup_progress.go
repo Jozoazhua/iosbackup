@@ -22,6 +22,8 @@ const (
 )
 
 type backupProgress struct {
+	PhaseStartedAt     time.Time
+	BytesPerSecond     int64
 	Local              *backupLocalProgress
 	State              backupProgressState
 	Phase              string
@@ -36,6 +38,7 @@ type backupProgress struct {
 // backupProgressUpdate 只包含一行输出能够确认的事实。文件路径不会进入结构化状态，
 // 避免通过状态接口暴露照片、应用或其他私有目录名称。
 type backupProgressUpdate struct {
+	BytesPerSecond     int64
 	LastActivityAt     time.Time
 	Phase              string
 	OverallPercent     *float64
@@ -45,12 +48,50 @@ type backupProgressUpdate struct {
 }
 
 const backupProgressBroadcastInterval = 500 * time.Millisecond
+const backupProgressLogInterval = 30 * time.Second
 
 var (
 	backupOverallProgressRE = regexp.MustCompile(`\bBackup\s+\[[^\]]*\]\s*([0-9]+(?:\.[0-9]+)?)%`)
 	backupFileProgressRE    = regexp.MustCompile(`\[[^\]]*\]\s*([0-9]+(?:\.[0-9]+)?)%\s+([0-9]+(?:\.[0-9]+)?)\s*(Bytes|kB|KB|MB|GB)\s*/\s*([0-9]+(?:\.[0-9]+)?)\s*(Bytes|kB|KB|MB|GB)\b`)
 	backupDirectionRE       = regexp.MustCompile(`^(Receiving|Sending)\s+\S`)
+	backupFileBarRE         = regexp.MustCompile(`^\[[#=.>\s]*\]\s*[0-9.]+%(?:\s+[0-9.]+\s*\w+\s*/\s*[0-9.]+\s*\w+)?$`)
+	backupStatusRowRE       = regexp.MustCompile(`^Status(?:\s+(?:Receiving files|Sending files|(?:Moving|Removing) \d+ files?))?$`)
 )
+
+// idevicebackup2 反复用换行和回车重绘四行终端界面。每个输出流独立采样总体进度。
+type backupOutputLog struct {
+	lastAt  time.Time
+	percent float64
+}
+
+func (l *backupOutputLog) message(line string, now time.Time) string {
+	if strings.ContainsRune(line, '\x1b') {
+		line = strings.TrimSpace(ansiRE.ReplaceAllString(line, ""))
+	}
+	switch {
+	case line == "", line == "Receiving", line == "Sending", backupDirectionRE.MatchString(line):
+		return ""
+	case backupFileBarRE.MatchString(line), backupStatusRowRE.MatchString(line):
+		return ""
+	case strings.HasPrefix(line, "Copying '") && strings.Contains(line, "' to '") && strings.HasSuffix(line, "'"):
+		return ""
+	case !strings.HasPrefix(line, "Backup"):
+		return line
+	}
+	match := backupOverallProgressRE.FindStringSubmatch(line)
+	if match == nil || match[0] != line {
+		return line
+	}
+	percent, ok := parseProgressPercent(match[1])
+	if !ok || (!l.lastAt.IsZero() && percent <= l.percent) {
+		return ""
+	}
+	if percent < 100 && now.Sub(l.lastAt) < backupProgressLogInterval {
+		return ""
+	}
+	l.lastAt, l.percent = now, percent
+	return "event=backup.progress percent=" + match[1]
+}
 
 // parseBackupProgressLine 从 idevicebackup2 的规范化输出中提取进度。
 // 不认识或数值越界的行直接忽略，不能影响实际备份命令。
@@ -159,9 +200,10 @@ func (app *application) startBackupProgress(udid string, at time.Time) {
 		app.backupProgressBroadcast = make(map[string]time.Time)
 	}
 	app.backupProgress[udid] = backupProgress{
-		State:     backupProgressPreparing,
-		Phase:     "preparing",
-		UpdatedAt: app.inDeploymentTime(at),
+		State:          backupProgressPreparing,
+		Phase:          "preparing",
+		PhaseStartedAt: at,
+		UpdatedAt:      app.inDeploymentTime(at),
 	}
 	app.backupProgressBroadcast[udid] = at
 }
@@ -185,6 +227,7 @@ func (app *application) applyBackupProgressUpdate(udid string, update backupProg
 	changed := false
 	if !update.LastActivityAt.IsZero() && update.LastActivityAt.After(progress.LastActivityAt) {
 		progress.LastActivityAt = app.inDeploymentTime(update.LastActivityAt)
+		progress.BytesPerSecond = update.BytesPerSecond
 		changed = true
 	}
 	forceBroadcast := progress.State != backupProgressRunning || (update.Phase != "" && progress.Phase != update.Phase)
@@ -194,6 +237,8 @@ func (app *application) applyBackupProgressUpdate(udid string, update backupProg
 	}
 	if update.Phase != "" && progress.Phase != update.Phase {
 		progress.Phase = update.Phase
+		progress.PhaseStartedAt = at
+		progress.BytesPerSecond = 0
 		changed = true
 	}
 	if update.OverallPercent != nil && (progress.OverallPercent == nil || *update.OverallPercent >= *progress.OverallPercent) {
@@ -287,6 +332,7 @@ func (app *application) setBackupProgressConnectionUnsafe(udid string, online bo
 			return
 		}
 		progress.State = backupProgressReconnecting
+		progress.BytesPerSecond = 0
 	}
 	progress.UpdatedAt = app.inDeploymentTime(at)
 	app.backupProgress[udid] = progress
