@@ -2,6 +2,18 @@
 
 This project follows Semantic Versioning. Release dates and source metadata are frozen in [`release/manifest.env`](release/manifest.env); this file does not duplicate the current release date.
 
+## v1.6.0-1
+
+### English
+
+- View storage by category and app, rank large files and expand their paths in the backup browser.
+- Analyze encrypted backups with the saved backup password. Analysis is read-only.
+
+### 中文
+
+- 按照片、视频、消息等分类及 App 查看备份占用，查看大文件排行并展开文件路径。
+- 支持使用已保存的备份密码分析加密备份。分析过程只读。
+
 ## v1.6.0
 
 ### English
