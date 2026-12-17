@@ -40,6 +40,8 @@ type backupIndexWrite struct {
 type backupIndexFresh struct {
 	fingerprint        string
 	overviewAt, listAt time.Time
+	encryptedAnalysis  *backupAnalysis
+	groups             map[string]backupGroupDetail
 }
 
 // 取消后的自动重试：次数上限避免持续性故障变成忙循环，延迟让开备份收尾的瞬时持锁。
@@ -356,8 +358,11 @@ func (m *backupIndexCoordinator) run(ctx context.Context, j *backupIndexJob) {
 		overview.Status = "missing"
 	}
 	var candidate *backupIndexCandidate
+	var encryptedAnalysis *backupAnalysis
 	listErr := sourceErr
-	if produce != nil {
+	if overviewErr == nil && overview.Encrypted != nil && *overview.Encrypted {
+		encryptedAnalysis, listErr = m.analyzeEncryptedBackup(ctx, src)
+	} else if produce != nil {
 		candidate, listErr = m.store.prepare(ctx, src, "manifest-v1", produce)
 	} else if listErr == nil {
 		listErr = overviewErr
@@ -409,12 +414,16 @@ func (m *backupIndexCoordinator) run(ctx context.Context, j *backupIndexJob) {
 	}
 	delete(m.cancelRetries, src.Key)
 	if publishErr == nil {
-		fresh := backupIndexFresh{fingerprint: src.Fingerprint}
+		fresh := backupIndexFresh{fingerprint: src.Fingerprint, encryptedAnalysis: encryptedAnalysis}
+		if encryptedAnalysis != nil {
+			fresh.groups = encryptedAnalysis.groups(overview.appNames)
+		}
 		if overviewErr == nil && overview.Status == "available" {
 			fresh.overviewAt = result.Overview.ReadAt
 		}
 		if listErr == nil && candidate != nil {
 			fresh.listAt = result.FileList.ReadAt
+			fresh.groups = result.FileList.Analysis.groups(overview.appNames)
 		}
 		m.fresh[src.Key] = fresh
 	}
@@ -593,9 +602,14 @@ func (m *backupIndexCoordinator) snapshot(src backupIndexSource, sourceErr error
 	} else if fresh, ok := m.fresh[src.Key]; ok && fresh.fingerprint == src.Fingerprint {
 		if !fresh.overviewAt.IsZero() && fresh.overviewAt.Equal(result.Overview.ReadAt) {
 			result.Overview.Freshness = "current"
+			result.EncryptedAnalysis = fresh.encryptedAnalysis
+			if fresh.encryptedAnalysis != nil {
+				result.AnalysisGroups = fresh.groups
+			}
 		}
 		if !fresh.listAt.IsZero() && fresh.listAt.Equal(result.FileList.ReadAt) {
 			result.FileList.Freshness = "current"
+			result.AnalysisGroups = fresh.groups
 		}
 	}
 	if state, ok := m.states[src.Key]; ok {

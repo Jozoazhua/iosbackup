@@ -64,7 +64,7 @@
     entry.closeButton.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-x-circle"></use></svg>';
     header.append(heading, entry.closeButton);
     dialog.append(header, content); content.classList.remove('hidden');
-    dialog.addEventListener('cancel', function (event) { event.preventDefault(); finish(); });
+    dialog.addEventListener('cancel', function (event) { event.preventDefault(); if (!options.back || !options.back()) finish(); });
     dialog.tabIndex = -1;
     doc.body.append(dialog); layers.push(entry); dialog.showModal();
     try { dialog.focus({ preventScroll: true }); } catch (_) { dialog.focus(); }
@@ -176,10 +176,24 @@
     var source = history[u] && history[u].current_source;
     var content = get('backupOverview-' + u);
     if (!source || !source.available || !content) { global.toast('console.sourceUnavailable', true); return; }
-    closeLayers();
+    if (content.closest('dialog')) return;
+    var point = get('historyDetail-' + u);
+    var fromPoint = point && point.closest('dialog');
+    if (!fromPoint) closeLayers();
     var check = get('currentCheck-' + u);
     if(check)check.classList.toggle('hidden',source.kind==='point');
-    layer(content, tr('console.currentDetails'), {titleKey:'console.currentDetails',drawer:true,close:function(){global.closeBackupFiles(u);}});
+    function backToGroup() {
+      var group = get('bkGroup-' + u);
+      if (!group || group.classList.contains('hidden')) return false;
+      get('bkGroupBack-' + u).click();
+      return true;
+    }
+    var entry = layer(content, tr('console.currentDetails'), {titleKey:'console.currentDetails',drawer:true,back:backToGroup,close:function(){global.closeBackupFiles(u);}});
+    entry.dialog.classList.add('console-analysis-drawer');
+    var label = fromPoint ? 'console.backToPoint' : 'console.backToList';
+    var back = button(tr(label), entry.close, 'backup-browser-link');
+    back.dataset.i18n = label;
+    entry.heading.before(back);
     global.openBackupFiles(u);
   }
   function updateHistory(view) {

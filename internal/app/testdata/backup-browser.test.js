@@ -72,18 +72,69 @@ async function tick(){for(let i=0;i<8;i++)await Promise.resolve();}
  const unknown=browser.view({snapshot:snapshot({overview:{status:'unavailable',size_bytes:null,encrypted:null},file_list:{status:'unavailable',entry_count:null}}),query:'',page:0});
  assert.equal(unknown.size,null);assert.equal(unknown.count,null,'missing counts cannot become zero');
  // 路径和域名通过文本节点输出，即使它们含有 HTML。
- const nodes=new Map();function node(){return {style:{},dataset:{},children:[],textContent:'',classList:{values:new Set(),toggle(k,on){on?this.values.add(k):this.values.delete(k)},contains(k){return this.values.has(k)}},setAttribute(k,v){this[k]=String(v);},removeAttribute(k){delete this[k];},appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];}};}
+ const nodes=new Map();function node(){return {style:{},dataset:{},children:[],textContent:'',classList:{values:new Set(),toggle(k,on){on?this.values.add(k):this.values.delete(k)},contains(k){return this.values.has(k)}},setAttribute(k,v){this[k]=String(v);},removeAttribute(k){delete this[k];},appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];this.textContent="";},focus(){this.focused=true;}};}
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);},createElement:node};
  const tr=(k,p)=>k+JSON.stringify(p||{});const renderer=browser.domRenderer({document,tr,formatDate:s=>s,locale:()=> 'en'});
  renderer('PHONE',{snapshot:snapshot({file_list:{...snapshot().file_list,entries:[{relative_path:'<img src=x onerror=alert(1)>',domain:'<script>bad</script>',flags:1}]}}),query:'',page:0});
- assert.equal(nodes.get('list-PHONE').children[0].children[0].textContent,'<img src=x onerror=alert(1)>');
- assert.equal(nodes.get('list-PHONE').children[0].children[1].textContent,'<script>bad</script>');
+ assert.equal(nodes.get('list-PHONE').children[0].children[0].children[0].textContent,'<img src=x onerror=alert(1)>');
+ assert.equal(nodes.get('list-PHONE').children[0].children[0].children[1].textContent,'<script>bad</script>');
  assert.ok(!('innerHTML' in nodes.get('list-PHONE').children[0]));
+ const manifest={...snapshot().file_list,format:'manifest-v1',entries:[]};
+ renderer('PHONE',{snapshot:snapshot({file_list:manifest})});
+ assert.equal(nodes.get('bkAnalysisNote-PHONE').textContent,'bindex.analysisRefresh{}');
+ const analysis={files:5010,bytes:2048,unknown:1,categories:[{name:'photos',files:5009,bytes:2048},{name:'messages',files:1,bytes:0,unknown:1}],
+   apps:[{name:'AppDomain-com.example',files:1,bytes:1024},{name:'AppDomainGroup-group.chat',files:1,bytes:512}],
+   largest:[{domain:'HomeDomain',path:'<img src=x>',bytes:2048}]};
+ const groups={'AppDomain-com.example':{display_name:'示例应用',files:[{domain:'AppDomain-com.example',path:'Documents/image.jpg',bytes:1024}]},photos:{files:[{domain:'CameraRollDomain',path:'DCIM/image.jpg',bytes:2048}]}};
+ const analyzed=snapshot({file_list:{...manifest,analysis},analysis_groups:groups});
+ renderer('PHONE',{snapshot:analyzed,query:'missing'});
+ assert.match(nodes.get('bkAnalysisTotal-PHONE').textContent,/5,010.*2 KB.*unknownSize/);
+ assert.match(nodes.get('bkCategories-PHONE').children[1].children[1].textContent,/—/);
+ assert.equal(nodes.get('bkLargest-PHONE').children[0].children[1].textContent,'HomeDomain/<img src=x>');
+ const search=nodes.get('bkAppSearch-PHONE');
+ assert.equal(nodes.get('bkTabCategories-PHONE')['aria-pressed'],'true');
+ nodes.get('bkCategories-PHONE').children[0].onclick();
+ assert.equal(nodes.get('bkGroupFiles-PHONE').children[0].children[1].textContent,'CameraRollDomain/DCIM/image.jpg');
+ nodes.get('bkGroupBack-PHONE').onclick();
+ assert.equal(nodes.get('bkCategories-PHONE').children[0].focused,true);
+ nodes.get('bkTabFiles-PHONE').onclick();
+ assert.ok(!nodes.get('bkFileSection-PHONE').classList.contains('hidden'));
+ nodes.get('bkTabApps-PHONE').onclick();
+ assert.ok(nodes.get('bkFileSection-PHONE').classList.contains('hidden'));
+ search.value='示例';search.oninput();
+ assert.equal(nodes.get('bkApps-PHONE').children.length,1);
+ nodes.get('bkApps-PHONE').children[0].onclick();
+ assert.equal(nodes.get('bkGroupTitle-PHONE').textContent,'示例应用');
+ nodes.get('bkGroupBack-PHONE').onclick();
+ assert.equal(search.value,'示例');
+ search.value='CHAT';search.oninput();
+ assert.equal(nodes.get('bkApps-PHONE').children.length,1);
+ assert.equal(nodes.get('bkApps-PHONE').children[0].children[0].textContent,'AppDomainGroup-group.chat');
+ renderer('PHONE',{snapshot:{...analyzed,source_key:'other'}});
+ assert.equal(search.value,'');
+ assert.equal(nodes.get('bkApps-PHONE').children.length,2);
  renderer('PHONE',{snapshot:snapshot({overview:{status:'unavailable',encrypted:true},file_list:{status:'unsupported',message_code:'api.backup_index_encrypted'},refresh:{state:'failed'}}),query:'',page:0});
+ assert.ok(nodes.get('bkAnalysis-PHONE').classList.contains('hidden'));
+ assert.equal(nodes.get('bkLargest-PHONE').children.length,0);
  assert.equal(nodes.get('bkStatusTitle-PHONE').textContent,'bindex.firstFailedTitle{}','encrypted-list limitation must not claim unreadable overview is available');
  assert.equal(nodes.get('bkSize-PHONE').textContent,'—');
  assert.equal(nodes.get('bkCSV-PHONE')['aria-disabled'],'true');
  const encrypted=snapshot({overview:{status:'available',freshness:'current',encrypted:true},file_list:{status:'unsupported',message_code:'api.backup_index_encrypted'},refresh:{state:'idle'}});
+ const analyzedEncrypted={...encrypted,file_list:{status:'unsupported'},encrypted_analysis:analysis,analysis_groups:groups};
+ renderer('PHONE',{snapshot:analyzedEncrypted});
+ assert.equal(nodes.get('bkStatusTitle-PHONE').textContent,'bindex.encryptedReadyTitle{}');
+ assert.ok(!nodes.get('bkAnalysis-PHONE').classList.contains('hidden'));
+ assert.equal(nodes.get('bkCategories-PHONE').children.length,2);
+ assert.ok(nodes.get('bkFileSection-PHONE').classList.contains('hidden'));
+ assert.equal(nodes.get('bkCSV-PHONE')['aria-disabled'],'true');
+ const errorRenderer=browser.domRenderer({document,tr,formatDate:s=>s,locale:()=> 'en',message:p=>p.message_code});
+ for (const code of ['api.backup_password_missing','api.backup_password_incorrect']) {
+   errorRenderer('PHONE',{snapshot:{...encrypted,file_list:{status:'unsupported',message_code:code},refresh:{state:'failed',message_code:code}}});
+   assert.ok(!nodes.get('bkStatus-PHONE').classList.contains('hidden'));
+   assert.equal(nodes.get('bkReadDetail-PHONE').textContent,code);
+   assert.ok(nodes.get('bkAnalysis-PHONE').classList.contains('hidden'));
+   assert.equal(nodes.get('bkLargest-PHONE').children.length,0);
+ }
  renderer('PHONE',{snapshot:encrypted});assert.ok(nodes.get('bkFileSection-PHONE').classList.contains('hidden'));assert.ok(nodes.get('bkCountMetric-PHONE').classList.contains('hidden'));assert.ok(nodes.get('bkStatus-PHONE').classList.contains('hidden'),'the visible check card already explains the encryption limitation');
  renderer('PHONE',{snapshot:{...encrypted,overview:{...encrypted.overview,freshness:'stale'}}});assert.ok(!nodes.get('bkStatus-PHONE').classList.contains('hidden'));assert.equal(nodes.get('bkStatusBody-PHONE').textContent,'bindex.previousRead{}','stale metadata still needs a visible explanation');
  renderer('PHONE',{snapshot:{...encrypted,file_list:{...snapshot().file_list,freshness:'stale'}}});assert.ok(!nodes.get('bkFileSection-PHONE').classList.contains('hidden'),'a readable same-source cached list remains accessible');

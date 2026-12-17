@@ -460,22 +460,52 @@
           <div data-sec-panel="backups" data-udid="{{$d.UDID}}" class="backup-browser console-content">
 <p id="consoleRecent-{{$d.UDID}}" class="history-warning hidden" role="status"></p>
 <section id="historySummary-{{$d.UDID}}" class="console-list-toolbar" aria-label="{{t $.Locale "console.summary"}}" data-i18n-aria="console.summary"><div class="console-history-count"><strong id="consoleCount-{{$d.UDID}}">—</strong><span class="console-summary-divider" aria-hidden="true">/</span><span id="historySummaryText-{{$d.UDID}}"></span></div><div class="console-capacity"><span data-i18n="console.logicalSize">{{t $.Locale "console.logicalSize"}}</span><button type="button" class="term-hint" data-term="logical" aria-label="{{t $.Locale "term.logical.title"}}">?</button><strong id="consoleSize-{{$d.UDID}}">—</strong><button type="button" class="console-free" id="consoleFree-{{$d.UDID}}" data-hint=""></button></div></section><p id="consoleStorageNotice-{{$d.UDID}}" class="history-note console-storage-notice hidden" role="status"></p>
-<section id="currentBackup-{{$d.UDID}}" class="console-current hidden"><div><strong><span data-i18n="console.currentSet">{{t $.Locale "console.currentSet"}}</span></strong><p id="currentBackupState-{{$d.UDID}}" class="history-note"></p></div><button type="button" class="history-button" data-console-action="current" data-udid="{{$d.UDID}}" ><span data-i18n="console.currentDetails">{{t $.Locale "console.currentDetails"}}</span></button></section>
-<div id="backupOverview-{{$d.UDID}}" class="hidden console-layer-body">
-            <section id="currentCheck-{{$d.UDID}}" class="check-card" aria-label="{{t $.Locale "check.title"}}" data-i18n-aria="check.title"></section>
-            <div id="bkOffline-{{$d.UDID}}" class="backup-offline-note{{if $d.IsOnline}} hidden{{end}}"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-info"></use></svg><span data-i18n="bindex.offlineNote">{{t $.Locale "bindex.offlineNote"}}</span></div>
+<section id="currentBackup-{{$d.UDID}}" class="console-current hidden"><div><strong><span data-i18n="console.currentSet">{{t $.Locale "console.currentSet"}}</span></strong><p id="currentBackupState-{{$d.UDID}}" class="history-note"></p></div><button type="button" class="history-button" data-console-action="current" data-udid="{{$d.UDID}}" ><span data-i18n="console.analyze">{{t $.Locale "console.analyze"}}</span></button></section>
+<div id="backupOverview-{{$d.UDID}}" class="hidden console-layer-body backup-inspector">
             <div>
-              <div class="backup-browser-heading"><div class="backup-browser-title" data-i18n="bmgmt.infoTitle">{{t $.Locale "bmgmt.infoTitle"}}</div><button id="bkRefresh-{{$d.UDID}}" class="backup-browser-link" onclick="loadBackups('{{$d.UDID}}')"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-refresh"></use></svg><span id="bkRefreshLabel-{{$d.UDID}}" data-i18n="bmgmt.infoRefresh">{{t $.Locale "bmgmt.infoRefresh"}}</span></button></div>
+              <div class="backup-browser-heading"><div class="backup-browser-title" id="bkDevice-{{$d.UDID}}">{{$d.Name}}</div><button id="bkRefresh-{{$d.UDID}}" class="backup-browser-link" onclick="loadBackups('{{$d.UDID}}')"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-refresh"></use></svg><span id="bkRefreshLabel-{{$d.UDID}}" data-i18n="bmgmt.infoRefresh">{{t $.Locale "bmgmt.infoRefresh"}}</span></button></div>
               <div id="bkMetrics-{{$d.UDID}}" class="backup-browser-metrics">
-                <div class="backup-browser-metric"><div class="backup-metric-label" data-i18n="bmgmt.size">{{t $.Locale "bmgmt.size"}}</div><div id="bkSize-{{$d.UDID}}" class="backup-metric-value">—</div><div class="backup-metric-caption" data-i18n="bindex.sizeNote">{{t $.Locale "bindex.sizeNote"}}</div></div>
-                <div id="bkCountMetric-{{$d.UDID}}" class="backup-browser-metric"><div class="backup-metric-label" data-i18n="bindex.count">{{t $.Locale "bindex.count"}}</div><div id="bkCount-{{$d.UDID}}" class="backup-metric-value">—</div><div class="backup-metric-caption" data-i18n="bindex.countNote">{{t $.Locale "bindex.countNote"}}</div></div>
+                <div class="backup-browser-metric"><div class="backup-metric-label" data-i18n="bmgmt.size">{{t $.Locale "bmgmt.size"}}</div><div id="bkSize-{{$d.UDID}}" class="backup-metric-value">—</div></div>
+                <div id="bkCountMetric-{{$d.UDID}}" class="backup-browser-metric"><div class="backup-metric-label" data-i18n="bindex.count">{{t $.Locale "bindex.count"}}</div><div id="bkCount-{{$d.UDID}}" class="backup-metric-value">—</div></div>
                 <div class="backup-browser-metric"><div class="backup-metric-label" data-i18n="bmgmt.encrypted">{{t $.Locale "bmgmt.encrypted"}}</div><div id="bkEnc-{{$d.UDID}}" class="backup-metric-value backup-metric-text">—</div></div>
-                <div class="backup-browser-metric"><div class="backup-metric-label" data-i18n="bindex.latest">{{t $.Locale "bindex.latest"}}</div><div id="bkLatest-{{$d.UDID}}" class="backup-metric-value backup-metric-date">—</div><div class="backup-metric-caption" data-i18n="bindex.latestNote">{{t $.Locale "bindex.latestNote"}}</div></div>
+                <div class="backup-browser-metric"><div class="backup-metric-label" data-i18n="bindex.latest">{{t $.Locale "bindex.latest"}}</div><div id="bkLatest-{{$d.UDID}}" class="backup-metric-value backup-metric-date">—</div></div>
               </div>
               <div id="bkStatus-{{$d.UDID}}" class="backup-index-status" role="status" aria-live="polite" data-state="first">
                 <svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-info"></use></svg>
                 <div><strong id="bkStatusTitle-{{$d.UDID}}" data-i18n="bindex.firstTitle">{{t $.Locale "bindex.firstTitle"}}</strong><p id="bkStatusBody-{{$d.UDID}}" data-i18n="bindex.firstBody">{{t $.Locale "bindex.firstBody"}}</p><p id="bkReadAt-{{$d.UDID}}" class="backup-read-at"></p><p id="bkReadDetail-{{$d.UDID}}" class="backup-read-at hidden"></p></div>
               </div>
+              <section id="bkAnalysis-{{$d.UDID}}" class="backup-analysis hidden" aria-labelledby="bkAnalysisTitle-{{$d.UDID}}">
+                <div class="backup-browser-heading">
+                  <strong id="bkAnalysisTitle-{{$d.UDID}}" class="backup-browser-title" data-i18n="bindex.analysis">{{t $.Locale "bindex.analysis"}}</strong>
+                  <span id="bkAnalysisTotal-{{$d.UDID}}"></span>
+                </div>
+                <div id="bkBreakdown-{{$d.UDID}}" class="backup-breakdown" aria-hidden="true"></div>
+                <div id="bkTabs-{{$d.UDID}}" class="backup-tabs" role="group" data-i18n-aria="bindex.analysis" aria-label="{{t $.Locale "bindex.analysis"}}">
+                  <button type="button" id="bkTabCategories-{{$d.UDID}}" data-i18n="bindex.categories">{{t $.Locale "bindex.categories"}}</button>
+                  <button type="button" id="bkTabApps-{{$d.UDID}}" data-i18n="bindex.apps">{{t $.Locale "bindex.apps"}}</button>
+                  <button type="button" id="bkTabLargest-{{$d.UDID}}" data-i18n="bindex.largeFiles">{{t $.Locale "bindex.largeFiles"}}</button>
+                  <button type="button" id="bkTabFiles-{{$d.UDID}}" data-i18n="bindex.files">{{t $.Locale "bindex.files"}}</button>
+                </div>
+                <div id="bkCategoryPanel-{{$d.UDID}}">
+                  <div id="bkCategories-{{$d.UDID}}"></div>
+                  <div id="bkAnalysisNote-{{$d.UDID}}" class="backup-files-subtitle"></div>
+                </div>
+                <div id="bkAppsPanel-{{$d.UDID}}" class="hidden">
+                  <input id="bkAppSearch-{{$d.UDID}}" type="search" class="iosbk-in backup-list-search" data-i18n-ph="bindex.appSearch" data-i18n-aria="bindex.appSearch" aria-label="{{t $.Locale "bindex.appSearch"}}" placeholder="{{t $.Locale "bindex.appSearch"}}">
+                  <div id="bkAppsNote-{{$d.UDID}}" class="backup-files-subtitle"></div>
+                  <div id="bkApps-{{$d.UDID}}"></div>
+                </div>
+                <div id="bkLargestPanel-{{$d.UDID}}" class="hidden">
+                  <strong data-i18n="bindex.largest">{{t $.Locale "bindex.largest"}}</strong>
+                  <div id="bkLargest-{{$d.UDID}}"></div>
+                </div>
+                <div id="bkGroup-{{$d.UDID}}" class="hidden">
+                  <button type="button" class="backup-browser-link" id="bkGroupBack-{{$d.UDID}}"></button>
+                  <div id="bkGroupTitle-{{$d.UDID}}" class="backup-browser-title"></div>
+                  <div id="bkGroupNote-{{$d.UDID}}" class="backup-files-subtitle"></div>
+                  <div id="bkGroupFiles-{{$d.UDID}}"></div>
+                </div>
+              </section>
               <section id="bkFileSection-{{$d.UDID}}">
               <div class="backup-browser-heading backup-files-heading"><div><div class="backup-browser-title" data-i18n="bmgmt.filesTitle">{{t $.Locale "bmgmt.filesTitle"}}</div><p class="backup-files-subtitle" data-i18n="bindex.filesNote">{{t $.Locale "bindex.filesNote"}}</p></div><a id="bkCSV-{{$d.UDID}}" class="backup-browser-link" aria-disabled="true" tabindex="-1"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-download"></use></svg><span data-i18n="bindex.downloadCsv">{{t $.Locale "bindex.downloadCsv"}}</span></a></div>
               <input id="bkSearch-{{$d.UDID}}" type="search" data-i18n-ph="bindex.search" data-i18n-aria="bindex.search" oninput="filterBackupList('{{$d.UDID}}',this.value)" class="iosbk-in backup-list-search" placeholder="{{t $.Locale "bindex.search"}}" aria-label="{{t $.Locale "bindex.search"}}" disabled>
@@ -485,6 +515,9 @@
               <div class="backup-list-pagination"><span id="listMeta-{{$d.UDID}}"></span><span class="backup-page-controls"><button id="bkPrev-{{$d.UDID}}" onclick="pageBackupList('{{$d.UDID}}',-1)" data-i18n="bmgmt.prev" disabled>{{t $.Locale "bmgmt.prev"}}</button><span id="listPage-{{$d.UDID}}">—</span><button id="bkNext-{{$d.UDID}}" onclick="pageBackupList('{{$d.UDID}}',1)" data-i18n="bmgmt.next" disabled>{{t $.Locale "bmgmt.next"}}</button></span></div>
               <p class="backup-browser-footnote" data-i18n="bindex.trustNote">{{t $.Locale "bindex.trustNote"}}</p>
               </section>
+              <details class="backup-metric-help"><summary data-i18n="bindex.readInfo">{{t $.Locale "bindex.readInfo"}}</summary><div class="backup-metric-caption" data-i18n="bindex.sizeNote">{{t $.Locale "bindex.sizeNote"}}</div><div class="backup-metric-caption" data-i18n="bindex.countNote">{{t $.Locale "bindex.countNote"}}</div><div class="backup-metric-caption" data-i18n="bindex.latestNote">{{t $.Locale "bindex.latestNote"}}</div></details>
+            <section id="currentCheck-{{$d.UDID}}" class="check-card" aria-label="{{t $.Locale "check.title"}}" data-i18n-aria="check.title"></section>
+            <div id="bkOffline-{{$d.UDID}}" class="backup-offline-note{{if $d.IsOnline}} hidden{{end}}"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-info"></use></svg><span data-i18n="bindex.offlineNote">{{t $.Locale "bindex.offlineNote"}}</span></div>
               {{if $.ExperimentalOperationsEnabled}}
               <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:18px;padding-top:16px;border-top:1px solid var(--iosbk-border-subtle)">
                 <div style="flex:1;min-width:200px"><div style="font-size:13px;font-weight:600" data-i18n="bmgmt.deleteTitle">{{t $.Locale "bmgmt.deleteTitle"}}</div><div style="font-size:12px;color:var(--iosbk-ink-muted);margin-top:3px;line-height:1.5" data-i18n="bmgmt.deleteNote">{{t $.Locale "bmgmt.deleteNote"}}</div></div>

@@ -121,6 +121,10 @@ func (m *backupIndexCoordinator) runOnlineCapture(ctx context.Context, c *backup
 		m.cancelPendingRetryUnsafe(c.source.UDID)
 		delete(m.cancelRetries, c.source.Key)
 		fresh := backupIndexFresh{fingerprint: c.source.Fingerprint, listAt: result.FileList.ReadAt}
+		if previous := m.fresh[c.source.Key]; previous.fingerprint == c.source.Fingerprint && previous.encryptedAnalysis != nil {
+			fresh.encryptedAnalysis = previous.encryptedAnalysis
+			fresh.groups = previous.groups
+		}
 		if overviewErr == nil {
 			fresh.overviewAt = result.Overview.ReadAt
 		}

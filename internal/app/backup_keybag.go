@@ -140,35 +140,14 @@ func (b backupKeybag) identity() [32]byte {
 // 密钥派生在应用及代际锁外执行；迭代次数有上限，取消前后均检查上下文。
 func backupKeybagPasswordMatches(ctx context.Context, data []byte, password string) bool {
 	bag, ok := parseBackupKeybag(data)
-	if !ok || password == "" || ctx.Err() != nil {
+	if !ok {
 		return false
 	}
-	iterations := binary.BigEndian.Uint32(bag.header["ITER"])
-	if iterations == 0 || iterations > 100_000 {
+	key := bag.passwordKey(ctx, password)
+	if key == nil {
 		return false
 	}
-	key := []byte(password)
-	defer func() { clear(key) }()
-	if value := bag.header["DPIC"]; value != nil {
-		aux := binary.BigEndian.Uint32(value)
-		if aux == 0 || aux > 20_000_000 {
-			return false
-		}
-		derived, err := pbkdf2.Key(sha256.New, string(key), bag.header["DPSL"], int(aux), 32)
-		clear(key)
-		if err != nil || ctx.Err() != nil {
-			clear(derived)
-			return false
-		}
-		key = derived
-	}
-	derived, err := pbkdf2.Key(sha1.New, string(key), bag.header["SALT"], int(iterations), 32)
-	clear(key)
-	if err != nil || ctx.Err() != nil {
-		clear(derived)
-		return false
-	}
-	key = derived
+	defer clear(key)
 	verified := 0
 	for _, class := range bag.keys {
 		wrap := binary.BigEndian.Uint32(class["WRAP"])
@@ -184,8 +163,46 @@ func backupKeybagPasswordMatches(ctx context.Context, data []byte, password stri
 	return verified > 0 && ctx.Err() == nil
 }
 
-// RFC 3394 §2.2.2 / §2.2.3.1。只返回完整性结论，不将解包后的密钥交给调用方。
+func (bag backupKeybag) passwordKey(ctx context.Context, password string) []byte {
+	if password == "" || ctx.Err() != nil {
+		return nil
+	}
+	iterations := binary.BigEndian.Uint32(bag.header["ITER"])
+	if iterations == 0 || iterations > 100_000 {
+		return nil
+	}
+	key := []byte(password)
+	defer func() { clear(key) }()
+	if value := bag.header["DPIC"]; value != nil {
+		aux := binary.BigEndian.Uint32(value)
+		if aux == 0 || aux > 20_000_000 {
+			return nil
+		}
+		derived, err := pbkdf2.Key(sha256.New, string(key), bag.header["DPSL"], int(aux), 32)
+		clear(key)
+		if err != nil || ctx.Err() != nil {
+			clear(derived)
+			return nil
+		}
+		key = derived
+	}
+	derived, err := pbkdf2.Key(sha1.New, string(key), bag.header["SALT"], int(iterations), 32)
+	clear(key)
+	if err != nil || ctx.Err() != nil {
+		clear(derived)
+		return nil
+	}
+	return derived
+}
+
 func backupWrappedKeyMatches(key, wrapped []byte) bool {
+	var plain [32]byte
+	defer clear(plain[:])
+	return unwrapBackupKey(key, wrapped, &plain)
+}
+
+// RFC 3394 §2.2.2 / §2.2.3.1。完整性校验通过后才交付密钥。
+func unwrapBackupKey(key, wrapped []byte, plain *[32]byte) bool {
 	if len(wrapped) != 40 {
 		return false
 	}
@@ -206,5 +223,9 @@ func backupWrappedKeyMatches(key, wrapped []byte) bool {
 			copy(r[i*8:(i+1)*8], block[8:])
 		}
 	}
-	return subtle.ConstantTimeCompare(r[:8], []byte{0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6}) == 1
+	if subtle.ConstantTimeCompare(r[:8], []byte{0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6}) != 1 {
+		return false
+	}
+	copy(plain[:], r[8:])
+	return true
 }

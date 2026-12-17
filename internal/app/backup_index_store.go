@@ -58,21 +58,24 @@ type backupIndexFileList struct {
 	Freshness    string              `json:"freshness"`
 	MessageCode  string              `json:"message_code,omitempty"`
 	Entries      []backupIndexRecord `json:"entries"`
+	Analysis     *backupAnalysis     `json:"analysis,omitempty"`
 	CSVAvailable bool                `json:"csv_available"`
 	Object       string              `json:"-"`
 	Identity     string              `json:"-"`
 	Fingerprint  string              `json:"-"`
 }
 type backupIndexSnapshot struct {
-	SourceIdentity    string              `json:"-"`
-	SourceFingerprint string              `json:"-"`
-	SchemaVersion     int                 `json:"schema_version"`
-	SourceKey         string              `json:"source_key"`
-	Revision          string              `json:"revision"`
-	LastBackupAt      string              `json:"last_backup_at,omitempty"`
-	Refresh           backupIndexRefresh  `json:"refresh"`
-	Overview          backupIndexOverview `json:"overview"`
-	FileList          backupIndexFileList `json:"file_list"`
+	AnalysisGroups    map[string]backupGroupDetail `json:"analysis_groups,omitempty"`
+	SourceIdentity    string                       `json:"-"`
+	SourceFingerprint string                       `json:"-"`
+	SchemaVersion     int                          `json:"schema_version"`
+	SourceKey         string                       `json:"source_key"`
+	Revision          string                       `json:"revision"`
+	LastBackupAt      string                       `json:"last_backup_at,omitempty"`
+	Refresh           backupIndexRefresh           `json:"refresh"`
+	Overview          backupIndexOverview          `json:"overview"`
+	FileList          backupIndexFileList          `json:"file_list"`
+	EncryptedAnalysis *backupAnalysis              `json:"encrypted_analysis,omitempty"`
 }
 type backupIndexDocument struct {
 	SchemaVersion   int                 `json:"schema_version"`
@@ -146,6 +149,8 @@ func backupIndexErrorCode(err error) string {
 	switch {
 	case errors.Is(err, errBackupIndexLimit):
 		return i18n.BackupIndexLimit
+	case errors.Is(err, errBackupIndexUnsafeSource):
+		return i18n.BackupIndexUnsafeSource
 	case errors.Is(err, errBackupIndexEncrypted):
 		return i18n.BackupIndexEncrypted
 	case errors.Is(err, errBackupIndexMissing):
@@ -278,7 +283,16 @@ func (s *backupIndexStore) prepare(ctx context.Context, src backupIndexSource, f
 	digest := sha256.New()
 	budget := &backupIndexBudgetWriter{io.MultiWriter(f, digest), allowance}
 	cw := csv.NewWriter(budget)
+	var root *os.Root
+	var analysis backupAnalysisBuilder
 	if format == "manifest-v1" {
+		if src.Directory != "" {
+			root, err = openBackupIndexRoot(src)
+			if err != nil {
+				return nil, err
+			}
+			defer root.Close()
+		}
 		if err = cw.Write([]string{"file_id", "domain", "relative_path", "flags"}); err != nil {
 			return nil, err
 		}
@@ -306,11 +320,23 @@ func (s *backupIndexStore) prepare(ctx context.Context, src backupIndexSource, f
 			return err
 		}
 		count++
+		if root != nil && record.Flags == 1 {
+			size, err := backupObjectSize(root, record.FileID)
+			if err != nil {
+				return err
+			}
+			if err = analysis.add(record, size); err != nil {
+				return err
+			}
+		}
+		if previewFull || len(preview) >= s.limits.PreviewEntries {
+			return nil
+		}
 		encoded, err := json.Marshal(record)
 		if err != nil {
 			return err
 		}
-		if !previewFull && len(preview) < s.limits.PreviewEntries && previewBytes+int64(len(encoded)) <= s.limits.PreviewBytes {
+		if previewBytes+int64(len(encoded)) <= s.limits.PreviewBytes {
 			preview = append(preview, record)
 			previewBytes += int64(len(encoded))
 		} else {
@@ -342,6 +368,9 @@ func (s *backupIndexStore) prepare(ctx context.Context, src backupIndexSource, f
 	}
 	fmt.Fprintf(digest, "\x00%s:%d", format, count)
 	list := backupIndexFileList{Digest: hex.EncodeToString(digest.Sum(nil)), Bytes: allowance - budget.remaining, Status: "available", Format: format, ReadAt: nowBeijing(), EntryCount: &count, PreviewCount: len(preview), Truncated: int64(len(preview)) < count, Complete: true, Freshness: "current", Entries: preview, CSVAvailable: true, Object: revision + ".csv", Identity: src.Identity, Fingerprint: src.Fingerprint}
+	if root != nil {
+		list.Analysis = analysis.finish()
+	}
 	return &backupIndexCandidate{list: list, path: path, store: s}, nil
 }
 func backupIndexCSVRecord(format string, fields []string) (backupIndexRecord, error) {
@@ -609,7 +638,7 @@ func (s *backupIndexStore) publish(src backupIndexSource, overview backupIndexOv
 			result.FileList.MessageCode = code
 		} else {
 			status := "unavailable"
-			if errors.Is(listErr, errBackupIndexEncrypted) {
+			if encrypted || errors.Is(listErr, errBackupIndexEncrypted) {
 				status = "unsupported"
 			}
 			if errors.Is(listErr, errBackupIndexMissing) {

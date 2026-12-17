@@ -14,6 +14,10 @@
     if (requestError) return hasData ? 'failed' : 'firstFailed';
     if (busy(data)) return hasData ? 'refreshing' : 'first';
     if ([o.message_code, l.message_code, r.message_code].indexOf('api.backup_index_unavailable') >= 0) return 'unavailable';
+    if (o.encrypted === true && o.status === 'available') {
+      if (data.encrypted_analysis) return 'encryptedReady';
+      if (r.state === 'failed' && (l.message_code || r.message_code)) return 'encryptedFailed';
+    }
     if (l.status === 'unsupported') return o.status === 'available' ? 'encrypted' : 'firstFailed';
     if (o.encrypted === true && l.status === 'available' && l.freshness !== 'current') return 'encryptedCached';
     if (o.status === 'missing' && o.message_code === 'api.backup_index_missing' && l.status === 'missing') return 'empty';
@@ -94,13 +98,164 @@
     function node(id, name) { return doc.getElementById(name + '-' + id); }
     function set(id, name, value) { var n = node(id, name); if (n) n.textContent = value; }
     function date(value) { return validDate(value) ? options.formatDate(value) : tr('bindex.notRead'); }
-    function number(value) { return new Intl.NumberFormat(options.locale()).format(value); }
-    function size(value) { if (value === null) return '—'; var units = ['B', 'KB', 'MB', 'GB', 'TB'], n = 0; while (value >= 1024 && n < units.length - 1) { value /= 1024; n++; } return new Intl.NumberFormat(options.locale(), {maximumFractionDigits: n ? 1 : 0}).format(value) + ' ' + units[n]; }
+    var locale, countFormat, sizeFormat;
+    function number(value) { return countFormat.format(value); }
+    function size(value) { if (value === null) return '—'; var units = ['B', 'KB', 'MB', 'GB', 'TB'], n = 0; while (value >= 1024 && n < units.length - 1) { value /= 1024; n++; } return sizeFormat.format(value) + ' ' + units[n]; }
+    function fileRow(parent, domain, path, amount) {
+      var item = doc.createElement('details'), summary = doc.createElement('summary');
+      var filename = doc.createElement('span'), meta = doc.createElement('span'), full = doc.createElement('div');
+      item.className = 'backup-file-detail';
+      summary.className = 'backup-file-row';
+      filename.className = 'backup-file-path';
+      filename.textContent = path.split('/').pop() || path;
+      meta.className = 'backup-file-domain';
+      meta.textContent = amount || domain;
+      full.className = 'backup-file-full';
+      full.textContent = domain + '/' + path;
+      summary.appendChild(filename); summary.appendChild(meta);
+      item.appendChild(summary); item.appendChild(full); parent.appendChild(item);
+    }
+    var renderedAnalysis = new WeakMap();
+    function renderAnalysis(id, data) {
+      var section = node(id, 'bkAnalysis'), list = data.file_list || {};
+      if (!section) return;
+      var encrypted = (data.overview || {}).encrypted === true;
+      var available = list.complete && list.status === 'available';
+      var visible = encrypted ? !!data.encrypted_analysis : available && list.format === 'manifest-v1';
+      var analysis = visible && (encrypted ? data.encrypted_analysis : list.analysis);
+      var previous = renderedAnalysis.get(section), groups = data.analysis_groups || {};
+      var sameSource = previous && previous.source === data.source_key && previous.encrypted === encrypted;
+      if (sameSource && previous.analysis === analysis && previous.locale === options.locale() && previous.available === available && previous.revision === data.revision) return;
+      var ui = {analysis:analysis, locale:options.locale(), source:data.source_key, encrypted:encrypted, available:available,
+        tab:sameSource ? previous.tab : 'Categories', group:sameSource && previous.revision === data.revision ? previous.group : '', revision:data.revision};
+      renderedAnalysis.set(section, ui);
+      var categories = node(id, 'bkCategories'), apps = node(id, 'bkApps'), largest = node(id, 'bkLargest');
+      var search = node(id, 'bkAppSearch'), breakdown = node(id, 'bkBreakdown'), back = node(id, 'bkGroupBack');
+      var percent = new Intl.NumberFormat(options.locale(), {style:'percent', maximumFractionDigits:1});
+      var panels = {Categories:'bkCategoryPanel', Apps:'bkAppsPanel', Largest:'bkLargestPanel', Files:'bkFileSection'};
+      function hide(name, hidden) { node(id, name).classList.toggle('hidden', !!hidden); }
+      hide('bkAnalysis', !visible);
+      hide('bkTabs', !analysis);
+      hide('bkGroup', true);
+      hide('bkCategoryPanel', false);
+      hide('bkTabFiles', !available);
+      hide('bkFileSection', encrypted && list.status === 'unsupported');
+      [categories, apps, largest, breakdown, node(id,'bkGroupFiles')].forEach(function (el) { el.replaceChildren(); });
+      if (!sameSource || !analysis) search.value = '';
+      search.oninput = back.onclick = null;
+      set(id, 'bkGroupTitle', ''); set(id, 'bkGroupNote', ''); back.textContent = '';
+      set(id, 'bkAnalysisTotal', '');
+      set(id, 'bkAnalysisNote', tr(analysis ? 'bindex.analysisNote' : 'bindex.analysisRefresh'));
+      if (!analysis) {
+        hide('bkAppsPanel', true); hide('bkLargestPanel', true);
+        Object.keys(panels).forEach(function (key) { node(id, 'bkTab' + key).onclick = null; });
+        return;
+      }
+      function usage(group) {
+        var known = group.unknown === group.files && group.files ? null : group.bytes;
+        var text = tr('bindex.usage', {count: number(group.files), size: size(known)});
+        return group.unknown ? text + ' · ' + tr('bindex.unknownSize', {count: number(group.unknown)}) : text;
+      }
+      function showTab(key) {
+        ui.tab = key; ui.group = '';
+        hide('bkGroup', true);
+        Object.keys(panels).forEach(function (name) {
+          hide(panels[name], name !== key);
+          node(id,'bkTab' + name).setAttribute('aria-pressed', String(name === key));
+        });
+      }
+      Object.keys(panels).forEach(function (key) {
+        node(id,'bkTab' + key).onclick = function () { showTab(key); };
+      });
+      var selected = ui.group;
+      showTab(ui.tab === 'Files' && !available ? 'Categories' : ui.tab);
+      function showFiles(parent, files) {
+        parent.replaceChildren();
+        (files || []).forEach(function (f) { fileRow(parent, f.domain, f.path, size(f.bytes)); });
+        if (!files || !files.length) parent.textContent = tr('bindex.noSizedFiles');
+      }
+      function openGroup(group, label, origin) {
+        var dialog = section.closest && section.closest('dialog');
+        var detail = groups[group.name], scroll = dialog && dialog.scrollTop;
+        ui.group = group.name;
+        hide(panels[ui.tab], true); hide('bkGroup', false);
+        set(id, 'bkGroupTitle', label);
+        set(id, 'bkGroupNote', usage(group) + ' · ' + tr(detail ? 'bindex.groupFiles' : 'bindex.analysisRefresh', {count:(detail && detail.files || []).length}));
+        var files = node(id, 'bkGroupFiles');
+        files.replaceChildren();
+        if (detail) showFiles(files, detail.files);
+        back.textContent = '‹ ' + tr(ui.tab === 'Apps' ? 'bindex.apps' : 'bindex.categories');
+        back.onclick = function () {
+          showTab(ui.tab);
+          if (dialog) dialog.scrollTop = scroll;
+          origin.focus({preventScroll:true});
+        };
+        if (dialog) dialog.scrollTop = 0;
+        back.focus({preventScroll:true});
+      }
+      function groupRow(parent, group, label, sub, color) {
+        var row = doc.createElement('button'), name = doc.createElement('span'), amount = doc.createElement('span');
+        row.type = 'button'; row.className = 'backup-analysis-row';
+        name.textContent = label;
+        if (sub) { var caption = doc.createElement('small'); caption.textContent = sub; name.appendChild(caption); }
+        amount.textContent = usage(group);
+        row.appendChild(name); row.appendChild(amount);
+        if (group.bytes > 0 && analysis.bytes > 0) {
+          var ratio = group.bytes / analysis.bytes;
+          var share = doc.createElement('span');
+          share.textContent = ratio < 0.001 ? '<' + percent.format(0.001) : percent.format(ratio);
+          share.className = 'backup-share';
+          row.appendChild(share);
+          var bar = doc.createElement('span'); bar.className = 'backup-analysis-bar';
+          bar.style.width = (100 * ratio) + '%'; bar.style.backgroundColor = color;
+          row.appendChild(bar);
+        }
+        row.onclick = function () { openGroup(group, label, row); };
+        parent.appendChild(row);
+        if (selected === group.name) { selected = ''; row.onclick(); }
+      }
+      set(id, 'bkAnalysisTotal', usage(analysis));
+      if (!analysis.categories.length) categories.textContent = tr('bindex.emptyAnalysis');
+      analysis.categories.forEach(function (group, i) {
+        var color = 'var(--bk-color-' + (i % 6) + ')';
+        if (group.bytes > 0) {
+          var segment = doc.createElement('span');
+          segment.style.flexGrow = group.bytes; segment.style.backgroundColor = color;
+          breakdown.appendChild(segment);
+        }
+        groupRow(categories, group, tr('bindex.category.' + group.name), '', color);
+      });
+      set(id, 'bkAppsNote', tr('bindex.appsNote') + (analysis.apps_truncated ? ' ' + tr('bindex.appsTruncated') : ''));
+      search.oninput = function () {
+        var query = search.value.trim().toLowerCase(), found = false;
+        apps.replaceChildren();
+        analysis.apps.forEach(function (group) {
+          var name = (groups[group.name] || {}).display_name || '', bundle = group.name.replace(/^AppDomain-/, '');
+          if (!(group.name + ' ' + name).toLowerCase().includes(query)) return;
+          found = true;
+          groupRow(apps, group, name || bundle, name ? bundle : '', 'var(--bk-color-0)');
+        });
+        if (!found) apps.textContent = tr('bindex.noApps');
+      };
+      search.oninput();
+      showFiles(largest, analysis.largest);
+    }
     return function (id, state) {
+      if (!countFormat || locale !== options.locale()) {
+        locale = options.locale();
+        countFormat = new Intl.NumberFormat(locale);
+        sizeFormat = new Intl.NumberFormat(locale, {maximumFractionDigits:1});
+      }
       var vm = view(state), data = state.snapshot || {}, o = data.overview || {}, l = data.file_list || {};
+      renderAnalysis(id, data);
       var encryptedUnavailable=vm.encrypted===true&&l.status==='unsupported',check=node(id,'currentCheck'),checkExplains=!!(check&&check.classList.contains&&!check.classList.contains('hidden'));
-      ['bkCountMetric','bkFileSection'].forEach(function(name){var n=node(id,name);if(n)n.classList.toggle('hidden',encryptedUnavailable);});
+      ['bkCountMetric'].forEach(function(name){var n=node(id,name);if(n)n.classList.toggle('hidden',encryptedUnavailable);});
       var metrics=node(id,'bkMetrics');if(metrics)metrics.classList.toggle('no-file-count',encryptedUnavailable);
+      var device = node(id,'bkDevice');
+      if (device) {
+        if (!device.dataset.fallback) device.dataset.fallback = device.textContent || '';
+        device.textContent = o.device_name || device.dataset.fallback;
+      }
       set(id, 'bkSize', size(vm.size)); set(id, 'bkCount', vm.count === null ? '—' : number(vm.count));
       set(id, 'bkEnc', vm.encrypted === null ? '—' : tr(vm.encrypted ? 'bindex.encryptedYes' : 'bindex.encryptedNo'));
       set(id, 'bkLatest', validDate(data.last_backup_at) ? options.formatDate(data.last_backup_at) : tr('bindex.noRecord'));
@@ -120,7 +275,9 @@
           var overviewMessage=o.plist_file&&o.plist_limit_mib?tr('check.plistLimit',{file:o.plist_file,limit:o.plist_limit_mib}):options.message({message_code:o.message_code},'common.operationFailed');
           messages.push(tr('bindex.overviewDetail',{message:overviewMessage}));
         }
-        if (options.message && l.message_code && l.status !== 'missing'&&!(conciseEncrypted&&l.message_code==='api.backup_index_encrypted')) messages.push(tr('bindex.listDetail', {message: options.message({message_code: l.message_code}, 'common.operationFailed')}));
+        if (vm.scenario === 'encryptedFailed' && options.message) {
+          messages.push(options.message({message_code: l.message_code || data.refresh.message_code}, 'common.operationFailed'));
+        } else if (options.message && l.message_code && l.status !== 'missing'&&!(conciseEncrypted&&l.message_code==='api.backup_index_encrypted')) messages.push(tr('bindex.listDetail', {message: options.message({message_code: l.message_code}, 'common.operationFailed')}));
         detail.textContent = messages.join(' '); detail.classList.toggle('hidden', !messages.length);
       }
       var refresh = node(id, 'bkRefresh'); if (refresh) refresh.disabled = vm.busy;
@@ -133,10 +290,14 @@
         box.replaceChildren(); box.setAttribute('aria-busy', String(vm.busy && !vm.rows.length));
         if (vm.rows.length) {
           vm.rows.forEach(function (entry) {
-            var row = doc.createElement('div'), path = doc.createElement('span'), domain = doc.createElement('span');
-            row.className = 'backup-file-row'; path.className = 'backup-file-path'; domain.className = 'backup-file-domain';
-            path.textContent = entry.fields ? entry.fields.join(',  ') : entry.relative_path || entry.file_id || '—'; domain.textContent = entry.fields ? '' : entry.domain || '';
-            row.appendChild(path); row.appendChild(domain); box.appendChild(row);
+            if (!entry.fields) {
+              fileRow(box, entry.domain || '', entry.relative_path || entry.file_id || '—');
+              return;
+            }
+            var row = doc.createElement('div');
+            row.className = 'backup-file-row backup-file-path';
+            row.textContent = entry.fields.join(',  ');
+            box.appendChild(row);
           });
         } else {
           var empty = doc.createElement('div'); empty.className = 'backup-list-empty';

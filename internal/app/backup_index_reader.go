@@ -47,6 +47,29 @@ func (limit plistReadLimit) readBackupIndexOverview(ctx context.Context, source 
 			return result, err
 		}
 		found = true
+		if apps, ok := values["Applications"].(map[string]any); ok {
+			if result.appNames == nil {
+				result.appNames = make(map[string]string)
+			}
+			for id, value := range apps {
+				if err := ctx.Err(); err != nil {
+					return result, err
+				}
+				if len(id) > 300 || result.appNames[id] != "" {
+					continue
+				}
+				app, _ := value.(map[string]any)
+				label := backupAppLabel(app)
+				if raw, ok := app["iTunesMetadata"].([]byte); ok && label == "" && name == "Info.plist" && len(apps) <= 4096 {
+					// 名称仅用于展示，单个应用元数据损坏时仍可使用包标识。
+					meta, _ := min(limit, 1<<20).parseBackupPlist(ctx, raw, converter)
+					label = backupAppLabel(meta)
+				}
+				if label != "" {
+					result.appNames[id] = label
+				}
+			}
+		}
 		if name == "Manifest.plist" {
 			if value, ok := values["IsEncrypted"]; ok {
 				encrypted, valid := value.(bool)
@@ -94,6 +117,15 @@ func (limit plistReadLimit) readBackupIndexOverview(ctx context.Context, source 
 	result.SizeBytes = &size
 	result.ReadAt = nowBeijing()
 	return result, nil
+}
+
+func backupAppLabel(app map[string]any) string {
+	for _, key := range []string{"CFBundleDisplayName", "itemName", "CFBundleName"} {
+		if name, ok := app[key].(string); ok && len(name) <= 256 && strings.TrimSpace(name) != "" {
+			return strings.TrimSpace(name)
+		}
+	}
+	return ""
 }
 
 func streamLocalBackupIndex(ctx context.Context, source backupIndexSource, encrypted *bool, streamer backupManifestRowStreamer, onRecord func(backupIndexRecord) error) (int, error) {

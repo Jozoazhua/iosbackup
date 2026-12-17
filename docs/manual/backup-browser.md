@@ -2,20 +2,32 @@
 
 [简体中文](backup-browser.zh-CN.md) · [Back to the operations manual](../OPERATIONS.md)
 
-In **Backups**, open the date marked **Current backup source**, then **Browse the current backup file list**. When history is off, use the separate **Current backup set** entry. This reads the current backup stored on the server or NAS. The phone can be offline: the overview and an unencrypted file list are read locally. Starting a backup, changing its encryption password, and restoring a device still require an available device connection.
+In **Backups**, select **Analyze** next to the current version. When history is off, use the separate **Current backup set** entry. This reads the current backup stored on the server or NAS. The phone can be offline: the overview and an unencrypted file list are read locally. Starting a backup, changing its encryption password, and restoring a device still require an available device connection.
 
 The list contains paths and metadata, not the contents of photos, messages, or other files. A readable list does not establish that the backup can be restored. Check backup completion, file-list readability, file contents, and a recovery rehearsal separately.
 
 ## Read and refresh
 
-1. Open **Backups → the current source’s Details → Browse the current backup file list**. Existing backups are indexed when the file list is first opened; starting the application does not scan every device's backup.
-2. Wait for the local read to finish. The page shows the overview and a file-list preview automatically. **Refresh** requests another local read; no phone connection is needed.
+1. Open **Backups → current version → Analyze** or enter from that version’s details. Existing backups are indexed when analysis is first opened; starting the application does not scan every device's backup.
+2. Wait for the local read to finish. The page shows the overview and category totals. Select **Files** when a preview is available. **Refresh** requests another local read; no phone connection is needed.
 3. Check the status strip and both read times. The overview and list can have different timestamps when only one part of an update succeeds. **Last successful backup** is the application's separate success record, not the time the information was read.
 4. Use **Retry reading** after checking the backup location, mount, permissions, and free space if a read fails. `—` means unknown or unavailable, not zero or unencrypted.
 
 Each successful manual or scheduled backup requests a background index update. An index update failure does not change the successful backup result. Refreshing keeps the previous usable information visible; a failed refresh retains compatible, previously complete information and its original read time. Restarting the application retains saved information but initially treats it as historical until the current source is checked. A phone going offline alone does not make information stale.
 
 Changing a device's backup directory selects a different source; it does not move the old backup or make its list belong to the new location. If the location is unavailable, the page distinguishes that failure from a confirmed missing backup. An incomplete or corrupt read must not be interpreted as an empty backup.
+
+## Backup analysis
+
+Switch between **Types**, **Apps** and **Largest**. Select **Refresh** once for an older index without analysis. For unencrypted backups, results share the complete list's timestamp and freshness status. Preview searches and pagination do not affect the totals.
+
+- **Types** groups files by path and extension. Select a type to see up to ten of its largest files. Percentages use known sizes. Each regular file counts once. Images in Messages folders count toward Messages. Photos and images can include thumbnails, caches and app images. File counts do not measure individual photos, messages or contacts.
+- **Apps** groups files by identifier and lists shared containers and extensions separately. Search by name or identifier. If a name is unavailable the identifier is shown. Select an app for up to five of its largest files. These files already appear in the categories above. A notice appears if index limits shorten the app list.
+- **Largest** shows up to ten files with a known positive size across the backup. Select a filename to expand its path. Long paths may omit the beginning. Sizes come from the logical byte lengths of backup objects. Missing objects, invalid file IDs and unreadable sizes count toward file totals with unknown size and are excluded from byte totals and rankings.
+
+Use the group’s back button or Escape to return to the same search and scroll position. Group rankings and app names stay in memory and are read again after restart.
+
+Analysis uses file metadata only. Directories, links, the manifest database itself, root plists and unlisted files are excluded, so totals can differ from the overview. Compatibility-mode online lists alone do not produce analysis.
 
 ## Size, count, preview and CSV
 
@@ -33,9 +45,13 @@ The local reader does not follow symbolic links or accept special files as backu
 
 ## Encrypted backups and database state
 
-Basic information can be available for an encrypted backup, but this feature does **not decrypt an encrypted `Manifest.db`**. A saved password does not make an encrypted list readable here.
+Analysis automatically uses the password saved for the current source, including the matching generation credential for managed backups. The phone can stay offline. If the credential is missing or cannot unlock the manifest, the page explains the issue and keeps any readable overview. Check the original backup password and configuration volume. Avoid changing the device password to read an older backup.
 
-A previously saved list is shown only when it can be matched to the same backup source. For encrypted manifests, the manifest identity must also match. Such a list can originate from a compatible, complete online list query that actually succeeded through the existing inspection API. The page does not automatically retry online queries or decrypt the backup. A failed or partial online query is not saved as a complete list. Output that the legacy filter trims, truncates or changes across multiple lines is also excluded when its completeness cannot be established, and old browser-memory lists are not migrated. Without a valid saved list, the page explains the limitation and disables full CSV download.
+Analysis temporarily decrypts only `Manifest.db`. Photos, message databases and other file contents stay encrypted. Sizes include encryption overhead. Results stay in memory and are recalculated on the first read after restart. Analysis creates no new plaintext preview or CSV.
+
+Allow room for a temporary manifest within the index storage budget. The application removes the private `0600` copy on completion, failure or cancellation. A forced process exit may leave a plaintext staging file until a subsequent index cleanup reclaims files older than one hour. Protect the configuration volume and its snapshots.
+
+A previously saved list is shown only when it can be matched to the same backup source. For encrypted manifests, the manifest identity must also match. Such a list can originate from a compatible, complete online list query that actually succeeded through the existing inspection API. The page does not automatically retry online queries. A failed or partial online query is not saved as a complete list. Output that the legacy filter trims, truncates or changes across multiple lines is also excluded when its completeness cannot be established, and old browser-memory lists are not migrated. Full CSV download requires a valid saved list.
 
 The local SQLite reader also rejects a nonempty `Manifest.db-wal` or `Manifest.db-journal`. Those transaction sidecars may contain records that are not yet in the main database. Wait for the backup producer to finish its transaction/checkpoint, or use a stable copy produced after it has finished. Do not delete the sidecars to force the reader to accept the backup. A previous compatible list, if available, remains historical information rather than proof that the current database was fully read.
 
