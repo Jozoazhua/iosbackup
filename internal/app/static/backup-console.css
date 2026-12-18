@@ -44,10 +44,32 @@
 .console-point-footer .primary{min-width:120px}
 
 /* 卡片内标签页 */
-.console-tabs{display:flex;gap:8px;padding:0 20px;border-bottom:1px solid var(--iosbk-border);background:var(--iosbk-surface)}
-.console-tabs .snav{height:44px;padding:0 6px;margin-right:16px;border-radius:0;background:transparent;box-shadow:none;border-bottom:2px solid transparent;font-size:var(--iosbk-text-sm);font-weight:600}
+.console-tabs{display:flex;overflow-x:auto;gap:8px;padding:0 20px;border-bottom:1px solid var(--iosbk-border);background:var(--iosbk-surface)}
+.console-tabs .snav{flex-shrink:0;white-space:nowrap;height:44px;padding:0 6px;margin-right:16px;border-radius:0;background:transparent;box-shadow:none;border-bottom:2px solid transparent;font-size:var(--iosbk-text-sm);font-weight:600}
 .console-tabs .snav.active{border-bottom-color:var(--iosbk-brand-text);color:var(--iosbk-brand-text)}
 .console-content{padding:20px;background:var(--iosbk-surface);min-width:0}
+.phone-heading,.schedule-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+.phone-heading{justify-content:space-between;margin-bottom:16px}
+.phone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:14px}
+.phone-grid section{padding:16px;min-width:0;background:var(--iosbk-surface-subtle);border:1px solid var(--iosbk-border-subtle);border-radius:var(--iosbk-radius)}
+.phone-grid h4{font-size:var(--iosbk-text-sm);margin:0 0 14px}
+.phone-grid dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;font-size:var(--iosbk-text-sm);line-height:1.45}
+.phone-grid dt{color:var(--iosbk-ink-muted)}
+.phone-grid dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.phone-grid progress{display:block;width:100%;height:7px;margin:0 0 16px;accent-color:var(--iosbk-brand-text);border:none;border-radius:var(--iosbk-radius);overflow:hidden;background:var(--iosbk-border)}
+.phone-grid progress::-webkit-progress-bar{background:var(--iosbk-border)}
+.phone-grid progress::-webkit-progress-value{background:var(--iosbk-brand-text)}
+.phone-id button{color:var(--iosbk-brand-text);font:inherit;font-size:var(--iosbk-text-xs);border:none;background:none;cursor:pointer;padding:0 0 0 8px}
+.schedule-line,.schedule-days{font-size:var(--iosbk-text-sm)}
+.schedule-line label{width:170px;font-weight:600}
+.schedule-line select{min-width:150px}
+.schedule-line input{width:98px}
+.schedule-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.schedule-days input{position:absolute;opacity:0;width:1px;height:1px}
+.schedule-days span{display:block;padding:8px 0;border-radius:var(--iosbk-radius-sm);border:1px solid var(--iosbk-border);cursor:pointer}
+.schedule-days input:checked+span{color:var(--iosbk-brand-text);background:var(--iosbk-brand-soft);border-color:currentColor}
+.schedule-days input:focus-visible+span{outline:2px solid var(--iosbk-brand-text);outline-offset:2px}
+@media(max-width:520px){.console-tabs .snav .ui-icon{display:none}.schedule-days{font-size:var(--iosbk-text-xs)}.schedule-line label{width:auto;min-width:72px}.console-tabs .snav{min-width:0}.phone-grid section{padding:12px}}
 .console-content h3{margin:0 0 6px;font-size:var(--iosbk-text-lg);font-weight:700;color:var(--iosbk-ink)}
 
 /* 当前备份卡片与历史表格 */
@@ -205,7 +227,7 @@
   .history-detail .history-actions.console-point-footer{margin-inline:-18px;margin-bottom:-16px;padding:12px 18px}
   .console-settings-form>div{max-width:100%}
   .console-settings-form .iosbk-in{min-width:0!important}
-  .console-settings-form input[type=time]{width:110px!important}
+  .console-settings-form input[type=time]{padding-inline:6px}
   .history-actions .history-button{white-space:normal}
   .history-toolbar>.history-button{width:auto}
   .console-setting-row .history-note{overflow-wrap:anywhere}

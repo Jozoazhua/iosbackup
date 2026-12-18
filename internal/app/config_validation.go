@@ -28,6 +28,14 @@ func validateBackupConfig(cfg backupConfig, allowedRoots []string) error {
 	if err := validateClock("end_time", cfg.EndTime); err != nil {
 		return err
 	}
+	switch cfg.ScheduleMode {
+	case "", "interval", "daily", "weekly":
+	default:
+		return i18n.NewError(i18n.ConfigFieldInvalid, map[string]any{"field": "schedule_mode"})
+	}
+	if cfg.Weekdays < 0 || cfg.Weekdays > 127 || (cfg.ScheduleMode == "weekly" && cfg.Weekdays == 0) {
+		return i18n.NewError(i18n.ConfigFieldInvalid, map[string]any{"field": "weekdays"})
+	}
 	if cfg.BackupInterval < 1 || cfg.BackupInterval > 720 {
 		return i18n.NewError(i18n.BackupIntervalRange, map[string]any{"min": 1, "max": 720})
 	}

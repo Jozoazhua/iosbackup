@@ -423,15 +423,14 @@ func (app *application) performBackupWithConnection(udid, connectionType, sessio
 	return app.runBackupJob(job)
 }
 
-func (app *application) performBackupWithConnectionTransport(udid, connectionType string, remoteConnection bool, sessionID string) error {
-	job, err := app.beginBackupJobWithOptions(udid, connectionType, sessionID, backupJobOptions{
-		automatic:           true,
-		source:              "automatic",
-		resumeHold:          false,
-		checkBusyProbe:      false,
-		remoteConnectionSet: true,
-		remoteConnection:    remoteConnection,
-		request:             backupRequest{Mode: "auto"},
+func (app *application) performScheduledBackup(d *device, sessionID string) error {
+	job, err := app.beginBackupJobWithOptions(d.UDID, d.Connection, sessionID, backupJobOptions{
+		automatic:       true,
+		source:          "automatic",
+		resumeHold:      false,
+		checkBusyProbe:  false,
+		scheduledDevice: d,
+		request:         backupRequest{Mode: "auto"},
 	})
 	if err != nil {
 		return err

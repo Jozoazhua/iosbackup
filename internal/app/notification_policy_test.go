@@ -20,7 +20,7 @@ func automaticPairingTestApp(t *testing.T) (*application, *device, func()) {
 	cfg.MinBatteryLevel = 50
 	app.configs[d.UDID] = cfg
 	return app, d, func() {
-		app.checkAndBackup(d.UDID, *cfg, deviceStatus{UDID: d.UDID, Connection: connectionTypeDesc(connectTypeNetwork), IsOnline: true})
+		app.checkAndBackup(d.UDID, deviceStatus{UDID: d.UDID, Connection: connectionTypeDesc(connectTypeNetwork), IsOnline: true})
 	}
 }
 
@@ -62,7 +62,7 @@ func TestAutomaticBackupValidPairingContinuesOnActualConnection(t *testing.T) {
 				}
 				return []byte("10"), nil
 			}
-			app.checkAndBackup(d.UDID, *app.configs[d.UDID], deviceStatus{UDID: d.UDID, Connection: d.Connection, IsOnline: true})
+			app.checkAndBackup(d.UDID, deviceStatus{UDID: d.UDID, Connection: d.Connection, IsOnline: true})
 			if len(commands) < 2 || commands[0] != cmdIdevicePair || commands[1] != cmdIdeviceInfo {
 				t.Fatalf("配对通过后必须继续备份条件检查: %v", commands)
 			}

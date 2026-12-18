@@ -23,11 +23,15 @@ type autoBackupRetry struct {
 }
 
 // 跨午夜的时段归到开始日，避免凌晨重新获得三次重试。
-func (cfg backupConfig) windowDate(at time.Time) string {
+func (cfg backupConfig) windowDay(at time.Time) time.Time {
 	if at.Format("15:04") < cfg.StartTime {
 		at = at.AddDate(0, 0, -1)
 	}
-	return at.Format(time.DateOnly)
+	return at
+}
+
+func (cfg backupConfig) windowDate(at time.Time) string {
+	return cfg.windowDay(at).Format(time.DateOnly)
 }
 
 func (cfg backupConfig) retryAllowed(now time.Time) bool {
@@ -37,8 +41,20 @@ func (cfg backupConfig) retryAllowed(now time.Time) bool {
 }
 
 func (cfg backupConfig) autoBackupDue(now time.Time) bool {
-	return inBackupWindow(now, cfg.StartTime, cfg.EndTime) &&
-		now.Sub(cfg.LastBackup) >= time.Duration(cfg.BackupInterval)*time.Hour && cfg.retryAllowed(now)
+	if !inBackupWindow(now, cfg.StartTime, cfg.EndTime) || !cfg.retryAllowed(now) {
+		return false
+	}
+	switch cfg.ScheduleMode {
+	case "weekly":
+		if cfg.Weekdays&(1<<cfg.windowDay(now).Weekday()) == 0 {
+			return false
+		}
+		fallthrough
+	case "daily":
+		return cfg.LastBackup.IsZero() || cfg.windowDate(cfg.LastBackup.In(now.Location())) < cfg.windowDate(now)
+	default:
+		return now.Sub(cfg.LastBackup) >= time.Duration(cfg.BackupInterval)*time.Hour
+	}
 }
 
 func (cfg *backupConfig) recordAutoFailure(started, finished time.Time) {
@@ -101,7 +117,7 @@ func (app *application) autoBackupScheduler(ctx context.Context) {
 			}
 			if deviceStatus, exists := onlineDevices[udid]; exists {
 				if app.tryBeginAutoBackupCheck(udid) {
-					go app.checkAndBackup(udid, config, *deviceStatus)
+					go app.checkAndBackup(udid, *deviceStatus)
 				}
 			}
 		}
@@ -141,8 +157,13 @@ func (app *application) tryBeginAutoBackupCheck(udid string) bool {
 	return true
 }
 
+func (cfg backupConfig) powerAllowed(d *device) bool {
+	return (d.BatteryLevel <= 0 || d.BatteryLevel >= cfg.MinBatteryLevel) &&
+		(!cfg.OnlyWhenCharging || d.IsCharging)
+}
+
 // checkAndBackup 检查并执行备份
-func (app *application) checkAndBackup(udid string, config backupConfig, deviceStatus deviceStatus) {
+func (app *application) checkAndBackup(udid string, deviceStatus deviceStatus) {
 	// 确保函数结束时清理检查状态
 	defer func() {
 		app.mu.Lock()
@@ -157,6 +178,7 @@ func (app *application) checkAndBackup(udid string, config backupConfig, deviceS
 		app.mu.RUnlock()
 		return
 	}
+	config := *currentConfig
 	device, exists := app.devices[udid]
 	device = cloneDevice(device)
 	app.mu.RUnlock()
@@ -187,13 +209,7 @@ func (app *application) checkAndBackup(udid string, config backupConfig, deviceS
 		return
 	}
 
-	// 检查电量条件
-	if updatedDevice.BatteryLevel > 0 && updatedDevice.BatteryLevel < config.MinBatteryLevel {
-		return
-	}
-
-	// 检查充电条件
-	if config.OnlyWhenCharging && !updatedDevice.IsCharging {
+	if !config.powerAllowed(updatedDevice) {
 		return
 	}
 
@@ -202,7 +218,7 @@ func (app *application) checkAndBackup(udid string, config backupConfig, deviceS
 	app.addLog(udid, backupSessionLog(sessionID, fmt.Sprintf("event=backup.scheduled connection=%s battery=%d%% charging=%v",
 		deviceStatus.Connection, updatedDevice.BatteryLevel, updatedDevice.IsCharging)))
 
-	app.performBackupWithConnectionTransport(udid, deviceStatus.Connection, deviceStatus.RemoteConnection, sessionID)
+	app.performScheduledBackup(updatedDevice, sessionID)
 }
 
 // updateDeviceStatusForBackup 更新设备状态用于备份检查

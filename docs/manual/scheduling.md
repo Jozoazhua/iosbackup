@@ -17,20 +17,26 @@ These are the defaults for a new device. For an existing device, use the values 
 | Setting | Default | Meaning |
 |---|---|---|
 | Automatic backup | Off | After you enable and save this setting, the app checks the schedule and starts eligible backups |
-| Backup window | 18:00 to 06:00 | Deployment time, across midnight; includes 18:00, excludes 06:00 |
-| Backup interval | 24 hours | At least 24 hours since the last successful backup |
+| Backup window | 22:00 to 06:00 | Deployment time, across midnight; includes 22:00, excludes 06:00 |
+| Frequency | Daily | One successful backup per window |
 | Minimum battery | 20% | A backup should not start below this level |
-| Only back up while charging | On | The device must report that it is charging |
+| Only when connected to power | On | The device must report external power, even if the battery is already full |
 
-Windows use the deployment `TZ` (default `Asia/Shanghai`), regardless of browser timezone or language. Changing `TZ` keeps the entered clock values and runs them in the new zone; review your windows after a change. Backup intervals measure actual elapsed hours, including across daylight-saving changes. A repeated local hour is eligible for the window in both occurrences, but the elapsed interval and active-job guard still apply. The window controls when new jobs start; a running job is not stopped merely because the window ends. Set different start and end times to avoid configuring the wrong backup window.
+### Choose a frequency
+
+- **Daily** allows one successful backup per window. A successful manual backup inside the window also counts. A backup that finishes at 02:00 still allows the next window to start at 22:00 that evening.
+- **Weekly** uses one or more selected weekdays. An overnight window belongs to its starting day. A Monday night window includes early Tuesday morning.
+- **Custom interval** waits 1–720 whole hours after the last successful backup, then starts within an allowed window. Existing devices keep their saved interval and window.
+
+Windows use the deployment `TZ` (default `Asia/Shanghai`), regardless of browser timezone or language. Changing `TZ` keeps the entered clock values and runs them in the new zone; review your windows after a change. Custom intervals measure actual elapsed hours, including across daylight-saving changes. A repeated local hour is eligible for the window in both occurrences, but the elapsed interval and active-job guard still apply. The window controls when new jobs start; a running job is not stopped merely because the window ends. Set different start and end times to avoid configuring the wrong backup window.
 
 **Battery and charging conditions also apply to “Back up now.”** Turning automatic backup off does not bypass them.
 
 ## Set an overnight schedule
 
 1. **In the Web UI** , find the target device and open **Device settings → Automatic backup schedule** . Check its name and connection type so that you do not change another device.
-2. Set **Backup window** to `18:00`–`06:00` and **Backup interval** to **Every 24 hours** . This is an overnight example; adjust the window to a time when you can respond to phone authorization prompts.
-3. Set **Minimum battery** to `20%` and leave **Only back up while charging** on. **On the phone** , connect power, then check the charging state reported on its device card.
+2. Set **Backup window** to `22:00`–`06:00` and **Frequency** to **Daily**. This is an overnight example; adjust the window to a time when you can respond to phone authorization prompts.
+3. Set **Minimum battery** to `20%` and leave **Only when connected to power** on. **On the phone** , connect power, then check the charging state reported on its device card.
 4. Keep **Save location** at the container path you have already validated, such as the default `/backups`. Do not move the backup directory as part of this schedule change.
 5. Turn **Automatic backup** on and select **Save settings** . Wait for **Settings saved** ; the settings are saved only after the **Unsaved changes** indicator clears.
 6. When no job is running, reopen the page and confirm that the window, interval, and switches retain their new values.

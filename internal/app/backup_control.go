@@ -46,13 +46,12 @@ func (job *backupJob) storageMode() string {
 }
 
 type backupJobOptions struct {
-	automatic           bool
-	source              string
-	resumeHold          bool
-	checkBusyProbe      bool
-	remoteConnectionSet bool
-	remoteConnection    bool
-	request             backupRequest
+	automatic       bool
+	source          string
+	resumeHold      bool
+	checkBusyProbe  bool
+	scheduledDevice *device
+	request         backupRequest
 }
 
 func (app *application) beginBackupJob(udid, connection, sessionID string, automatic bool, requests ...backupRequest) (*backupJob, error) {
@@ -113,8 +112,8 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 	app.mu.Unlock()
 	if connection != "" {
 		d.Connection = connection
-		if opts.remoteConnectionSet {
-			d.remoteConnection = opts.remoteConnection && !isNetworkConnection(connection)
+		if opts.scheduledDevice != nil {
+			d.remoteConnection = opts.scheduledDevice.remoteConnection && !isNetworkConnection(connection)
 		} else if isNetworkConnection(connection) {
 			d.remoteConnection = false
 		}
@@ -151,6 +150,12 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 	}
 	if automatic && (!cfg.AutoBackupEnabled || !cfg.retryAllowed(app.nowTime())) {
 		return nil, i18n.NewError(i18n.Busy, nil)
+	}
+	// Wi-Fi 信任检查期间可能修改了计划或已走出时段。用最新设置和本次电量复核。
+	if checked := opts.scheduledDevice; checked != nil {
+		if !cfg.autoBackupDue(app.nowTime()) || !cfg.powerAllowed(checked) {
+			return nil, i18n.NewError(i18n.Busy, nil)
+		}
 	}
 	if automatic && app.backupHoldUnsafe(udid).Held {
 		return nil, i18n.NewError(i18n.BackupAutoHeld, nil)

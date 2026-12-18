@@ -412,6 +412,20 @@ func (s *backupIndexStore) load(src backupIndexSource) (backupIndexSnapshot, err
 	return s.loadUnsafe(src)
 }
 func (s *backupIndexStore) loadUnsafe(src backupIndexSource) (backupIndexSnapshot, error) {
+	return s.readSnapshotUnsafe(src, true)
+}
+
+func (s *backupIndexStore) cachedOverview(src backupIndexSource) *backupIndexOverview {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snapshot, err := s.readSnapshotUnsafe(src, false)
+	if err != nil || snapshot.Overview.Status != "available" || snapshot.Overview.Freshness == "stale" {
+		return nil
+	}
+	return &snapshot.Overview
+}
+
+func (s *backupIndexStore) readSnapshotUnsafe(src backupIndexSource, includeList bool) (backupIndexSnapshot, error) {
 	result := emptyBackupIndexSnapshot(src.Key)
 	dir, err := s.directory(src, false)
 	if err != nil {
@@ -462,7 +476,7 @@ func (s *backupIndexStore) loadUnsafe(src backupIndexSource) (backupIndexSnapsho
 		result.Overview.Freshness = "stale"
 		result.FileList.Freshness = "stale"
 	}
-	if result.FileList.Complete {
+	if includeList && result.FileList.Complete {
 		if src.Identity != "" && doc.ListIdentity != src.Identity {
 			result.FileList = backupIndexFileList{Status: "unavailable", Freshness: "unknown", MessageCode: i18n.BackupIndexCacheInvalid, Entries: []backupIndexRecord{}}
 			return result, nil

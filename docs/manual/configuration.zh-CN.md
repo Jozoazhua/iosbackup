@@ -150,10 +150,12 @@ services:
 
 | 字段 | 新设备默认值 | 含义 |
 |---|---|---|
-| `start_time / end_time` | `18:00 / 06:00` | 部署时区 HH:mm；可跨午夜。 |
-| `backup_interval` | `24` | 最小间隔，单位小时；1–720。UI 提供 6/12/24/48 小时。 |
+| `start_time / end_time` | `22:00 / 06:00` | 部署时区 HH:mm；可跨午夜。 |
+| `schedule_mode` | `daily` | 每天一次。也可选 `weekly`（每周指定日）或 `interval`（按小时）。旧配置缺少此字段时按小时执行。 |
+| `weekdays` | `0` | 每周模式至少选一天。位 0 至 6 对应周日到周六，例如周一和周三为 `10`。 |
+| `backup_interval` | `24` | 自定义间隔为 1–720 个整小时，从上次成功备份起算。 |
 | `min_battery_level` | `20` | 0–100；手动备份也会检查电量/充电条件。 |
-| `only_when_charging` | `true` | 仅在充电时开始备份。 |
+| `only_when_charging` | `true` | 设备接通外部电源时才开始备份。 |
 | `auto_backup_enabled` | `false` | 保存后由后续调度检查决定是否启动，不是立即执行按钮。 |
 | `backup_directory` | `/backups` | 默认是备份根目录；填写容器路径，不能使用宿主机路径或逃出根目录。 |
 | `network_address` | `空 / empty` | 可选设备 IP 字面量，不接受域名和回环等特殊地址。 |

@@ -2,6 +2,20 @@
 
 This project follows Semantic Versioning. Release dates and source metadata are frozen in [`release/manifest.env`](release/manifest.env); this file does not duplicate the current release date.
 
+## v1.6.0-2
+
+### English
+
+- Schedule backups daily, on selected weekdays or at a custom hourly interval. New devices default to a daily window from 22:00 to 06:00. Existing devices keep their settings.
+- Allow backups on external power even when the battery is fully charged.
+- View phone details, storage and battery status on the device page. Offline or busy devices show the last available snapshot.
+
+### 中文
+
+- 支持每天、每周指定日期或自定义小时间隔备份。新设备默认时段为每天 22:00 至次日 06:00，已有设备保留原设置。
+- 仅在接通电源时备份的设备，充满电后仍可启动备份。
+- 设备页新增手机信息，可查看型号、系统版本、存储和电量。设备离线或忙碌时显示上次获取的快照。
+
 ## v1.6.0-1
 
 ### English

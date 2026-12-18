@@ -223,6 +223,7 @@
 <script src="/static/api-messages.js?v={{.Version}}"></script>
 <script src="/static/backup-progress.js?v={{.Version}}"></script>
 <script src="/static/backup-jobs.js?v={{.Version}}"></script>
+<script src="/static/phone-info.js?v={{.Version}}"></script>
 <script src="/static/backup-console.js?v={{.Version}}"></script>
 <link rel="stylesheet" href="/static/backup-console.css?v={{.Version}}">
 <script src="/static/backup-history.js?v={{.Version}}"></script>
@@ -402,23 +403,53 @@
         <!-- ----- EXPANDED PANEL ----- -->
         <div id="panel-{{$d.UDID}}" class="hidden" style="border-top:1px solid var(--iosbk-border-subtle);background:var(--iosbk-surface-muted)">
 <div class="console-tabs" role="tablist">
-<button class="snav active" role="tab" aria-selected="true" data-udid="{{$d.UDID}}" data-sec="backups" onclick="switchSection('{{$d.UDID}}','backups')"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-backup-library"></use></svg><span data-i18n="console.backups">{{t $.Locale "console.backups"}}</span></button>
+<button class="snav active" role="tab" aria-selected="true" data-udid="{{$d.UDID}}" data-sec="phone" onclick="switchSection('{{$d.UDID}}','phone')"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-phone"></use></svg><span data-i18n="console.phone">{{t $.Locale "console.phone"}}</span></button>
+<button class="snav" role="tab" aria-selected="false" data-udid="{{$d.UDID}}" data-sec="backups" onclick="switchSection('{{$d.UDID}}','backups')"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-backup-library"></use></svg><span data-i18n="console.backups">{{t $.Locale "console.backups"}}</span></button>
 <button class="snav" role="tab" aria-selected="false" data-udid="{{$d.UDID}}" data-sec="jobs" onclick="switchSection('{{$d.UDID}}','jobs')"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-clock"></use></svg><span data-i18n="jobs.title">{{t $.Locale "jobs.title"}}</span></button>
 <button class="snav" role="tab" aria-selected="false" data-udid="{{$d.UDID}}" data-sec="settings" onclick="switchSection('{{$d.UDID}}','settings')"><svg class="ui-icon" aria-hidden="true"><use href="/static/ui-icons.svg#icon-settings"></use></svg><span data-i18n="console.settings">{{t $.Locale "console.settings"}}</span></button>
 </div>
+
+<section class="console-content phone-info" data-sec-panel="phone" data-udid="{{$d.UDID}}">
+  <div class="phone-heading">
+    <div><h3 data-i18n="console.phone">{{t $.Locale "console.phone"}}</h3><p class="history-note" id="phoneStatus-{{$d.UDID}}" role="status"></p></div>
+    <button type="button" class="history-button" id="phoneRefresh-{{$d.UDID}}" data-i18n="phone.refresh">{{t $.Locale "phone.refresh"}}</button>
+  </div>
+  <div class="phone-grid" id="phoneGrid-{{$d.UDID}}"></div>
+</section>
 
           <!-- ===== BACKUP SETTINGS ===== -->
 <div data-sec-panel="settings" data-udid="{{$d.UDID}}" class="hidden console-content">
 <h3><span data-i18n="console.settings">{{t $.Locale "console.settings"}}</span></h3><p class="history-note"><span data-i18n="console.settingsHint">{{t $.Locale "console.settingsHint"}}</span></p>
 <div class="console-settings-list"><div class="console-setting-row"><div><h4><span data-i18n="console.setting.schedule">{{t $.Locale "console.setting.schedule"}}</span></h4><p id="scheduleSummary-{{$d.UDID}}" class="history-note"><span data-i18n="console.scheduleHint">{{t $.Locale "console.scheduleHint"}}</span></p></div><button type="button" class="history-button" data-console-action="settings" data-udid="{{$d.UDID}}" data-group="schedule"><span data-i18n="console.edit">{{t $.Locale "console.edit"}}</span></button></div><div class="console-setting-row"><div><h4><span data-i18n="console.setting.history">{{t $.Locale "console.setting.history"}}</span></h4><p id="historyPolicySummary-{{$d.UDID}}" class="history-note"><span data-i18n="history.cost">{{t $.Locale "history.cost"}}</span></p></div><button type="button" class="history-button" data-console-action="settings" data-udid="{{$d.UDID}}" data-group="history"><span data-i18n="console.edit">{{t $.Locale "console.edit"}}</span></button></div><div class="console-setting-row"><div><h4><span data-i18n="console.setting.encryption">{{t $.Locale "console.setting.encryption"}}</span></h4><p id="encryptionSummary-{{$d.UDID}}" class="history-note"><span data-i18n="enc.warn">{{t $.Locale "enc.warn"}}</span></p></div><button type="button" class="history-button" data-console-action="settings" data-udid="{{$d.UDID}}" data-group="encryption"><span data-i18n="console.edit">{{t $.Locale "console.edit"}}</span></button></div><div class="console-setting-row"><div><h4><span data-i18n="console.setting.connection">{{t $.Locale "console.setting.connection"}}</span></h4><p id="connectionSummary-{{$d.UDID}}" class="history-note"><span data-i18n="console.pathHint">{{t $.Locale "console.pathHint"}}</span></p></div><button type="button" class="history-button" data-console-action="settings" data-udid="{{$d.UDID}}" data-group="connection"><span data-i18n="console.edit">{{t $.Locale "console.edit"}}</span></button></div></div><details class="console-advanced"><summary><span data-i18n="console.advanced">{{t $.Locale "console.advanced"}}</span></summary><div class="history-actions"><button id="backupAdvanced-{{$d.UDID}}" type="button" class="history-button" {{if or (eq $conn "offline") $backingUp}}disabled{{end}} onclick="IOSBKConsole.backup('{{$d.UDID}}')" data-i18n="console.advancedBackup" aria-haspopup="dialog">{{t $.Locale "console.advancedBackup"}}</button>{{if $.ExperimentalOperationsEnabled}}<button type="button" class="history-button" data-console-action="settings" data-udid="{{$d.UDID}}" data-group="restore"><span data-i18n="sec.danger">{{t $.Locale "sec.danger"}}</span></button>{{end}}<button type="button" class="history-button" data-console-action="settings" data-udid="{{$d.UDID}}" data-group="remove"><span data-i18n="sec.remove">{{t $.Locale "sec.remove"}}</span></button></div></details></div>
 <section id="setting-schedule-{{$d.UDID}}" data-settings-group="schedule" data-udid="{{$d.UDID}}" class="hidden console-layer-body console-settings-form"><p class="history-note" data-i18n="header.tz">{{t $.Locale "header.tz" "timezone" $.Timezone}}</p>
+              <div>
+                <div style="display:flex;gap:18px;align-items:center">
+                  <div style="width:170px;min-width:140px"><div style="font-size:var(--iosbk-text-sm);font-weight:600" data-i18n="bset.autoBackup">{{t $.Locale "bset.autoBackup"}}</div><div style="font-size:var(--iosbk-text-xs);color:var(--iosbk-ink-muted);margin-top:2px;line-height:1.4" data-i18n="bset.autoBackupHint">{{t $.Locale "bset.autoBackupHint"}}</div></div>
+                  <button id="autoBackupToggle-{{$d.UDID}}" aria-label="{{t $.Locale "bset.autoBackup"}}" data-i18n-aria="bset.autoBackup" class="tgl b {{if $cfg.AutoBackupEnabled}}on{{end}}" onclick="flipToggle(this)"><span class="tgl-knob"></span></button>
+                </div>
+                <div id="autoNote-{{$d.UDID}}" class="{{if not $cfg.AutoBackupEnabled}}hidden{{end}}" style="margin-top:11px;display:flex;gap:9px;align-items:flex-start;background:var(--iosbk-warning-soft);border:1px solid var(--iosbk-warning-border);border-radius:var(--iosbk-radius);padding:10px 12px;font-size:var(--iosbk-text-xs);color:var(--iosbk-warning-ink);line-height:1.6"><svg class="ui-icon" style="margin-top:2px" aria-hidden="true"><use href="/static/ui-icons.svg#icon-key"></use></svg><span data-i18n="bset.passcodeNote">{{t $.Locale "bset.passcodeNote"}}</span></div>
+              </div>
+              <div class="schedule-line">
+                <label for="scheduleMode-{{$d.UDID}}" data-i18n="schedule.frequency">{{t $.Locale "schedule.frequency"}}</label>
+                <select class="iosbk-in" id="scheduleMode-{{$d.UDID}}">
+                  <option value="daily" {{if eq $cfg.ScheduleMode "daily"}}selected{{end}} data-i18n="schedule.daily">{{t $.Locale "schedule.daily"}}</option>
+                  <option value="weekly" {{if eq $cfg.ScheduleMode "weekly"}}selected{{end}} data-i18n="schedule.weekly">{{t $.Locale "schedule.weekly"}}</option>
+                  <option value="interval" {{if or (not $cfg.ScheduleMode) (eq $cfg.ScheduleMode "interval")}}selected{{end}} data-i18n="schedule.interval">{{t $.Locale "schedule.interval"}}</option>
+                </select>
+              </div>
+              <div id="weekChoices-{{$d.UDID}}" class="schedule-days hidden" role="group" data-i18n-aria="schedule.weekly" aria-label="{{t $.Locale "schedule.weekly"}}">
+                <input type="hidden" id="weekdays-{{$d.UDID}}" value="{{$cfg.Weekdays}}">
+              </div>
+              <div class="schedule-line hidden" id="hourChoices-{{$d.UDID}}">
+                <label for="backupInterval-{{$d.UDID}}" data-i18n="bset.interval">{{t $.Locale "bset.interval"}}</label>
+                <input class="iosbk-in" type="number" required min="1" max="720" step="1" list="hourOptions-{{$d.UDID}}" id="backupInterval-{{$d.UDID}}" value="{{$cfg.BackupInterval}}">
+                <datalist id="hourOptions-{{$d.UDID}}"><option value="6"><option value="12"><option value="24"><option value="48"><option value="72"><option value="168"></datalist>
+                <span data-i18n="schedule.unit">{{t $.Locale "schedule.unit"}}</span>
+              </div>
+              <p class="history-note" id="scheduleNote-{{$d.UDID}}"></p>
               <div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">
                 <div style="width:170px;min-width:140px"><div style="font-size:var(--iosbk-text-sm);font-weight:600" data-i18n="bset.window">{{t $.Locale "bset.window"}}</div><div style="font-size:var(--iosbk-text-xs);color:var(--iosbk-ink-muted);margin-top:2px;line-height:1.4" data-i18n="bset.windowHint">{{t $.Locale "bset.windowHint"}}</div></div>
-                <div style="display:flex;align-items:center;gap:9px"><input type="time" value="{{$cfg.StartTime}}" id="startTime-{{$d.UDID}}" aria-label="{{t $.Locale "bset.window"}}" data-i18n-aria="bset.window" class="iosbk-in" style="width:120px"><span style="color:var(--iosbk-ink-muted);font-size:var(--iosbk-text-sm)" data-i18n="bset.to">{{t $.Locale "bset.to"}}</span><input type="time" value="{{$cfg.EndTime}}" id="endTime-{{$d.UDID}}" aria-label="{{t $.Locale "bset.to"}}" data-i18n-aria="bset.to" class="iosbk-in" style="width:120px"></div>
-              </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">
-                <div style="width:170px;min-width:140px;font-size:var(--iosbk-text-sm);font-weight:600" data-i18n="bset.interval">{{t $.Locale "bset.interval"}}</div>
-                <select class="iosbk-in" id="backupInterval-{{$d.UDID}}" aria-label="{{t $.Locale "bset.interval"}}" data-i18n-aria="bset.interval" style="min-width:150px"><option value="6" {{if eq $cfg.BackupInterval 6}}selected{{end}} data-i18n="bset.h6">{{t $.Locale "bset.h6"}}</option><option value="12" {{if eq $cfg.BackupInterval 12}}selected{{end}} data-i18n="bset.h12">{{t $.Locale "bset.h12"}}</option><option value="24" {{if eq $cfg.BackupInterval 24}}selected{{end}} data-i18n="bset.h24">{{t $.Locale "bset.h24"}}</option><option value="48" {{if eq $cfg.BackupInterval 48}}selected{{end}} data-i18n="bset.h48">{{t $.Locale "bset.h48"}}</option></select>
+                <div style="display:flex;align-items:center;gap:9px"><input type="time" required value="{{$cfg.StartTime}}" id="startTime-{{$d.UDID}}" aria-label="{{t $.Locale "bset.window"}}" data-i18n-aria="bset.window" class="iosbk-in" style="width:126px"><span style="color:var(--iosbk-ink-muted);font-size:var(--iosbk-text-sm)" data-i18n="bset.to">{{t $.Locale "bset.to"}}</span><input type="time" required value="{{$cfg.EndTime}}" id="endTime-{{$d.UDID}}" aria-label="{{t $.Locale "bset.to"}}" data-i18n-aria="bset.to" class="iosbk-in" style="width:126px"></div>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">
                 <div style="width:170px;min-width:140px"><div style="font-size:var(--iosbk-text-sm);font-weight:600" data-i18n="bset.minBattery">{{t $.Locale "bset.minBattery"}}</div><div style="font-size:var(--iosbk-text-xs);color:var(--iosbk-ink-muted);margin-top:2px;line-height:1.4" data-i18n="bset.minBatteryHint">{{t $.Locale "bset.minBatteryHint"}}</div></div>
@@ -428,13 +459,7 @@
                 <div style="width:170px;min-width:140px;font-size:var(--iosbk-text-sm);font-weight:600" data-i18n="bset.onlyCharging">{{t $.Locale "bset.onlyCharging"}}</div>
                 <button id="chargingToggle-{{$d.UDID}}" aria-label="{{t $.Locale "bset.onlyCharging"}}" data-i18n-aria="bset.onlyCharging" class="tgl g {{if $cfg.OnlyWhenCharging}}on{{end}}" onclick="flipToggle(this)"><span class="tgl-knob"></span></button>
               </div>
-              <div>
-                <div style="display:flex;gap:18px;align-items:center">
-                  <div style="width:170px;min-width:140px"><div style="font-size:var(--iosbk-text-sm);font-weight:600" data-i18n="bset.autoBackup">{{t $.Locale "bset.autoBackup"}}</div><div style="font-size:var(--iosbk-text-xs);color:var(--iosbk-ink-muted);margin-top:2px;line-height:1.4" data-i18n="bset.autoBackupHint">{{t $.Locale "bset.autoBackupHint"}}</div></div>
-                  <button id="autoBackupToggle-{{$d.UDID}}" aria-label="{{t $.Locale "bset.autoBackup"}}" data-i18n-aria="bset.autoBackup" class="tgl b {{if $cfg.AutoBackupEnabled}}on{{end}}" onclick="flipToggle(this)"><span class="tgl-knob"></span></button>
-                </div>
-                <div id="autoNote-{{$d.UDID}}" class="{{if not $cfg.AutoBackupEnabled}}hidden{{end}}" style="margin-top:11px;display:flex;gap:9px;align-items:flex-start;background:var(--iosbk-warning-soft);border:1px solid var(--iosbk-warning-border);border-radius:var(--iosbk-radius);padding:10px 12px;font-size:var(--iosbk-text-xs);color:var(--iosbk-warning-ink);line-height:1.6"><svg class="ui-icon" style="margin-top:2px" aria-hidden="true"><use href="/static/ui-icons.svg#icon-key"></use></svg><span data-i18n="bset.passcodeNote">{{t $.Locale "bset.passcodeNote"}}</span></div>
-              </div>
+              <p class="history-note" data-i18n="schedule.retry">{{t $.Locale "schedule.retry"}}</p>
 <p data-group-dirty class="dirty-hint hidden" data-i18n="bset.unsaved">{{t $.Locale "bset.unsaved"}}</p><p data-group-error role="alert" class="console-error"></p><div class="history-actions"><button class="history-button" data-group-cancel><span data-i18n="history.cancel">{{t $.Locale "history.cancel"}}</span></button><button class="history-button primary" data-group-save><span data-i18n="bset.save">{{t $.Locale "bset.save"}}</span></button></div></section>
 <section id="setting-connection-{{$d.UDID}}" data-settings-group="connection" data-udid="{{$d.UDID}}" class="hidden console-layer-body console-settings-form"><p class="history-warning" data-i18n="console.pathHint">{{t $.Locale "console.pathHint"}}</p>              <div style="display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center">
                 <div style="width:170px;min-width:140px"><div style="font-size:var(--iosbk-text-sm);font-weight:600" data-i18n="bset.dir">{{t $.Locale "bset.dir"}}</div><div style="font-size:var(--iosbk-text-xs);color:var(--iosbk-ink-muted);margin-top:2px;line-height:1.4" data-i18n="bset.dirHint">{{t $.Locale "bset.dirHint"}}</div></div>
@@ -458,7 +483,7 @@
 <div id="pairingResult-{{$d.UDID}}" class="hidden" role="status" aria-live="polite"></div><p data-group-dirty class="dirty-hint hidden" data-i18n="bset.unsaved">{{t $.Locale "bset.unsaved"}}</p><p data-group-error role="alert" class="console-error"></p><div class="history-actions"><button class="history-button" data-group-cancel><span data-i18n="history.cancel">{{t $.Locale "history.cancel"}}</span></button><button class="history-button primary" data-group-save><span data-i18n="bset.save">{{t $.Locale "bset.save"}}</span></button></div></section>
 <section id="setting-history-{{$d.UDID}}" class="hidden console-layer-body"><section id="historySettings-{{$d.UDID}}" class="history-settings" data-i18n-aria="history.policyTitle" aria-label="{{t $.Locale "history.policyTitle"}}"></section></section>
           <!-- 本地备份信息独立于设备连接状态。 -->
-          <div data-sec-panel="backups" data-udid="{{$d.UDID}}" class="backup-browser console-content">
+          <div data-sec-panel="backups" data-udid="{{$d.UDID}}" class="hidden backup-browser console-content">
 <p id="consoleRecent-{{$d.UDID}}" class="history-warning hidden" role="status"></p>
 <section id="historySummary-{{$d.UDID}}" class="console-list-toolbar" aria-label="{{t $.Locale "console.summary"}}" data-i18n-aria="console.summary"><div class="console-history-count"><strong id="consoleCount-{{$d.UDID}}">—</strong><span class="console-summary-divider" aria-hidden="true">/</span><span id="historySummaryText-{{$d.UDID}}"></span></div><div class="console-capacity"><span data-i18n="console.logicalSize">{{t $.Locale "console.logicalSize"}}</span><button type="button" class="term-hint" data-term="logical" aria-label="{{t $.Locale "term.logical.title"}}">?</button><strong id="consoleSize-{{$d.UDID}}">—</strong><button type="button" class="console-free" id="consoleFree-{{$d.UDID}}" data-hint=""></button></div></section><p id="consoleStorageNotice-{{$d.UDID}}" class="history-note console-storage-notice hidden" role="status"></p>
 <section id="currentBackup-{{$d.UDID}}" class="console-current hidden"><div><strong><span data-i18n="console.currentSet">{{t $.Locale "console.currentSet"}}</span></strong><p id="currentBackupState-{{$d.UDID}}" class="history-note"></p></div><button type="button" class="history-button" data-console-action="current" data-udid="{{$d.UDID}}" ><span data-i18n="console.analyze">{{t $.Locale "console.analyze"}}</span></button></section>
@@ -1014,10 +1039,11 @@ function toggleCard(udid){
   document.querySelectorAll('[id^="chev-"]').forEach(function(c){ if(c.id!=='chev-'+udid){ setSVGIcon(c,'chevron-down'); } });
   if(window.IOSBKJobs) window.IOSBKJobs.hide();
   if(window.IOSBKHistory) window.IOSBKHistory.hide();
+  if(window.IOSBKPhone) IOSBKPhone.close();
   expandedCards.clear();
   panel.classList.toggle('hidden', !willOpen);
   setSVGIcon(document.getElementById('chev-'+udid), willOpen ? 'chevron-up' : 'chevron-down');
-  if(willOpen) { expandedCards.add(udid); var active=document.querySelector('.snav.active[data-udid="'+udid+'"]');switchSection(udid,active?active.dataset.sec:'backups'); }
+  if(willOpen) { expandedCards.add(udid); var active=document.querySelector('.snav.active[data-udid="'+udid+'"]');switchSection(udid,active?active.dataset.sec:'phone'); }
   backupBrowser.visibilityChanged();
   IOSBKConsole.rememberPage();
   if(!willOpen) maybeReload(); // 收起后若有挂起的设备增减刷新，此刻执行
@@ -1028,7 +1054,9 @@ function switchSection(udid, sec){
   if(window.IOSBKJobs) window.IOSBKJobs.hide();
   if(window.IOSBKHistory) window.IOSBKHistory.hide();
   IOSBKConsole.selectSection(udid,sec);
-  if(sec==='jobs') IOSBKJobs.open(udid);
+  if(window.IOSBKPhone) IOSBKPhone.close();
+  if(sec==='phone') IOSBKPhone.open(udid);
+  else if(sec==='jobs') IOSBKJobs.open(udid);
   else IOSBKHistory.section(udid,sec);
   if(sec==='settings')loadEncStatus(udid);
   backupBrowser.close(udid);
@@ -2011,6 +2039,7 @@ function patchDevice(d){
   renderPairingResult(d);
   var u=d.udid;
   latestDeviceStatuses[u]=d;
+  if(window.IOSBKPhone) IOSBKPhone.update(d);
   var backupOffline=document.getElementById('bkOffline-'+u); if(backupOffline) backupOffline.classList.toggle('hidden',d.conn!=='offline');
   backupBrowser.notify(u,d.backup_index);
   var unback=document.getElementById('unbackBtn-'+u); if(unback) unback.disabled=!!d.backing_up;

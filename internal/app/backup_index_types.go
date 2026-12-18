@@ -35,6 +35,7 @@ type backupIndexSource struct {
 }
 
 type backupIndexOverview struct {
+	AppCount      *int `json:"app_count,omitempty"`
 	appNames      map[string]string
 	PlistFile     string     `json:"plist_file,omitempty"`
 	PlistLimitMiB int        `json:"plist_limit_mib,omitempty"`

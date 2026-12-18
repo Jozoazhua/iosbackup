@@ -299,7 +299,7 @@ func TestRemovedDeviceCheckAndBackupReturnsBeforeCommand(t *testing.T) {
 	runner := &mockRunner{}
 	app.cmdRunner = runner.run
 
-	app.checkAndBackup(udid, cfg, deviceStatus{UDID: udid, Connection: connectTypeUSB, IsOnline: true})
+	app.checkAndBackup(udid, deviceStatus{UDID: udid, Connection: connectTypeUSB, IsOnline: true})
 	if calls := runner.allCalls(); len(calls) != 0 {
 		t.Fatalf("已移除设备不得执行状态探测或备份命令: %+v", calls)
 	}

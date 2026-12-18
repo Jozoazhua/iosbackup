@@ -2,6 +2,14 @@
 
 [简体中文](device-storage.zh-CN.md) · [Back to the operations manual](../OPERATIONS.md)
 
+## View phone information
+
+Expand a device and open **Phone info**, the first tab. The page remembers your last tab. Opening this tab or selecting **Refresh** queries the online, idle device for its OS, model, storage, battery level and power state. Used space is the data volume capacity minus its available space. Missing fields show a dash.
+
+Offline or busy devices show the last snapshot and its timestamp. If no snapshot exists, the app tries to read the model and OS from the current backup’s `Info.plist`. Backup size, encryption status and app count come from the existing index. Older indexes may lack app counts. Opening the tab does not scan all backup files.
+
+Serial numbers and UDIDs are masked by default. You can show or copy each value. The serial number is available online only and is omitted from saved snapshots. Check the device name and visible identifiers before sharing screenshots.
+
 ## Goal and requirements
 
 Remove unused devices from the console, re-add them when needed, and manage save locations and capacity correctly. **Restore to device list** on this page restores management state only; it does not write a backup onto the phone.

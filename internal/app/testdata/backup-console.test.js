@@ -62,9 +62,9 @@ function pageStateFixture({values={},devices=['A','B'],readFails=false,writeFail
     const card=node();card.dataset.udidCard=u;card.head=node();card.head.dataset.cardToggle=u;
     card.querySelector=s=>s==='[data-card-toggle]'?card.head:null;
     node('panel-'+u,'hidden');node('chev-'+u);
-    card.tabs=['backups','jobs','settings'].map(sec=>{const n=node('',sec==='backups'?'snav active':'snav');n.dataset={udid:u,sec};return n});
-    card.sections=['backups','jobs','settings'].map(sec=>{const n=node('',sec==='backups'?'':'hidden');n.dataset={udid:u,secPanel:sec};return n});
-    for(const prefix of ['startTime','endTime','backupInterval','minBattery','chargingToggle','autoBackupToggle','backupDir','networkAddress'])node(prefix+'-'+u);
+    card.tabs=['phone','backups','jobs','settings'].map(sec=>{const n=node('',sec==='phone'?'snav active':'snav');n.dataset={udid:u,sec};return n});
+    card.sections=['phone','backups','jobs','settings'].map(sec=>{const n=node('',sec==='phone'?'':'hidden');n.dataset={udid:u,secPanel:sec};return n});
+    for(const prefix of ['scheduleMode','weekdays','startTime','endTime','backupInterval','minBattery','chargingToggle','autoBackupToggle','backupDir','networkAddress'])node(prefix+'-'+u);
     return card;
   });
   const document={addEventListener(){},getElementById:id=>nodes.get(id)||null,
@@ -78,9 +78,10 @@ function pageStateFixture({values={},devices=['A','B'],readFails=false,writeFail
       if(s.startsWith('[data-sec-panel]'))return card?.sections||[];
       return [];
     },querySelector(s){if(s==='[data-udid-card]')return cards[0]||null;return this.querySelectorAll(s).find(n=>!s.includes('.active')||n.classList.contains('active'))||null;}};
+  const phone={close(){},open:u=>reads.push(['phone',u])};
   const jobs={hide(){},open:u=>reads.push(['jobs',u])},history={hide(){},section:(u,sec)=>reads.push([sec,u])};
-  const window={document,addEventListener(){},IOSBKI18n:{t:k=>k},IOSBKJobs:jobs,IOSBKHistory:history,localStorage:{getItem(k){if(readFails)throw Error('blocked');return values[k]||null},setItem(k,v){if(writeFails)throw Error('full');values[k]=v;writes.push(v)}}};
-  const context=vm.createContext({window,document,IOSBKJobs:jobs,IOSBKHistory:history,setSVGIcon(){},backupBrowser:{visibilityChanged(){},close(){}},loadEncStatus:u=>reads.push(['encryption',u]),maybeReload(){},console});
+  const window={document,addEventListener(){},IOSBKI18n:{t:k=>k},IOSBKPhone:phone,IOSBKJobs:jobs,IOSBKHistory:history,localStorage:{getItem(k){if(readFails)throw Error('blocked');return values[k]||null},setItem(k,v){if(writeFails)throw Error('full');values[k]=v;writes.push(v)}}};
+  const context=vm.createContext({window,document,IOSBKPhone:phone,IOSBKJobs:jobs,IOSBKHistory:history,setSVGIcon(){},backupBrowser:{visibilityChanged(){},close(){}},loadEncStatus:u=>reads.push(['encryption',u]),maybeReload(){},console});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/backup-console.js'),'utf8'),context);
   context.IOSBKConsole=window.IOSBKConsole;
   const template=fs.readFileSync(path.join(__dirname,'../templates/index.html'),'utf8');
@@ -96,7 +97,7 @@ function pageStateFixture({values={},devices=['A','B'],readFails=false,writeFail
   const f=pageStateFixture();
   assert.deepEqual(f.expanded(),[],'first visit must leave every device collapsed');
   assert.deepEqual(f.reads,[],'collapsed cards must not start panel requests');
-  f.toggle('B');f.select('B','jobs');f.toggle('A');f.select('A','settings');
+  f.toggle('B');assert.deepEqual(f.reads,[['phone','B']]);f.select('B','jobs');f.toggle('A');f.select('A','settings');
   const restored=pageStateFixture({values:f.values,devices:['B','A']});
   assert.deepEqual(restored.expanded(),['A'],'restore by device identity, not list position');
   assert.equal(restored.section('A'),'settings');assert.equal(restored.section('B'),'jobs');
@@ -114,7 +115,7 @@ function pageStateFixture({values={},devices=['A','B'],readFails=false,writeFail
     assert.deepEqual(pageStateFixture({values:{[key]:bad}}).expanded(),[],'invalid or obsolete state falls back to collapsed');
   }
   const unknown=pageStateFixture({values:{[key]:JSON.stringify({...stored,expanded:'A',sections:{A:'<script>'}})}});
-  assert.deepEqual(unknown.expanded(),['A']);assert.equal(unknown.section('A'),'backups','unknown tab uses safe default');
+  assert.deepEqual(unknown.expanded(),['A']);assert.equal(unknown.section('A'),'phone','unknown tab uses safe default');
   const denied=pageStateFixture({values:f.values,readFails:true,writeFails:true});assert.deepEqual(denied.expanded(),[]);assert.doesNotThrow(()=>{denied.toggle('A');denied.select('A','jobs');denied.toggle('A')});
   assert.deepEqual(denied.expanded(),[],'blocked storage cannot break manual navigation');
   console.log('device expansion and tabs survive reload without restoring dialogs or settings');

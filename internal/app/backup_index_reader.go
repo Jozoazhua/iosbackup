@@ -80,6 +80,10 @@ func (limit plistReadLimit) readBackupIndexOverview(ctx context.Context, source 
 			}
 		}
 		if name == "Info.plist" {
+			if apps, ok := values["Installed Applications"].([]any); ok {
+				count := len(apps)
+				result.AppCount = &count
+			}
 			if value, ok := values["Device Name"]; ok {
 				deviceName, valid := value.(string)
 				if !valid {

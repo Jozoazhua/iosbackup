@@ -150,10 +150,12 @@ Edit these through Backup settings; see [automatic backups](scheduling.md) for a
 
 | Field | New-device default | Meaning |
 |---|---|---|
-| `start_time / end_time` | `18:00 / 06:00` | Deployment time in HH:mm; may cross midnight. |
-| `backup_interval` | `24` | Minimum interval in hours, 1–720. UI offers 6/12/24/48 hours. |
+| `start_time / end_time` | `22:00 / 06:00` | Deployment time in HH:mm; may cross midnight. |
+| `schedule_mode` | `daily` | Once per window. Other modes are `weekly` and `interval`. Existing configurations with this field omitted keep their hourly interval. |
+| `weekdays` | `0` | Weekly mode requires one or more days. Bits 0–6 represent Sunday through Saturday. Monday and Wednesday together give `10`. |
+| `backup_interval` | `24` | Custom interval of 1–720 whole hours from the last successful backup. |
 | `min_battery_level` | `20` | 0–100; manual backups also check battery/charging conditions. |
-| `only_when_charging` | `true` | Start backups only while charging. |
+| `only_when_charging` | `true` | Start backups only when connected to external power. |
 | `auto_backup_enabled` | `false` | After saving, later scheduler checks decide whether to start; this is not a run-now button. |
 | `backup_directory` | `/backups` | Defaults to the backup root; use a container path, not a host path or a path outside that root. |
 | `network_address` | `empty` | Optional device IP literal; hostnames and special addresses such as loopback are rejected. |

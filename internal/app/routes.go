@@ -96,6 +96,7 @@ func (app *application) setupRoutes() http.Handler {
 	mux.HandleFunc("/api/backup-stop/", app.handleBackupStop)
 	mux.HandleFunc("/api/backup-resume/", app.handleBackupResume)
 	mux.HandleFunc("/api/backup-hold-retry/", app.handleBackupHoldRetry)
+	mux.HandleFunc("/api/phone-info/", app.handlePhoneInfo)
 	mux.HandleFunc("/api/save-config/", app.handleSaveConfig)
 	mux.HandleFunc("/api/test-ip/", app.handleTestDeviceIP)
 	mux.HandleFunc("/api/check-dir", app.handleCheckBackupDir)
@@ -541,15 +542,7 @@ func (app *application) handleHome(w http.ResponseWriter, r *http.Request) {
 			app.overlayBackupHoldUnsafe(configs[udid])
 		} else {
 			// 模板始终需要一份配置（避免 nil 解引用）；用安全默认值兜底
-			configs[udid] = &backupConfig{
-				UDID:            udid,
-				Name:            device.Name,
-				StartTime:       "18:00",
-				EndTime:         "06:00",
-				BackupInterval:  24,
-				MinBatteryLevel: 20,
-				BackupDirectory: dirBackups,
-			}
+			configs[udid] = app.defaultBackupConfig(udid, device.Name)
 		}
 		// 记录备份状态
 		backupStatuses[udid] = app.backupInProgress[udid]
@@ -861,6 +854,11 @@ func (app *application) handleSaveConfig(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// 旧配置缺值时允许补默认值，显式提交的无效间隔应提示用户。
+	if _, supplied := rawFields["backup_interval"]; supplied && candidate.BackupInterval == 0 {
+		writeOperationError(w, http.StatusBadRequest, i18n.NewError(i18n.BackupIntervalRange, map[string]any{"min": 1, "max": 720}), i18n.ConfigInvalid)
+		return
+	}
 	// UDID 始终以 URL 路径为准
 	candidate.UDID = udid
 
@@ -1097,6 +1095,7 @@ func (app *application) handleTestDeviceIP(w http.ResponseWriter, r *http.Reques
 func mergeBackupConfig(dst *backupConfig, rawFields map[string]json.RawMessage) error {
 	known := map[string]any{
 		"name": &dst.Name, "start_time": &dst.StartTime, "end_time": &dst.EndTime,
+		"schedule_mode": &dst.ScheduleMode, "weekdays": &dst.Weekdays,
 		"backup_interval": &dst.BackupInterval, "min_battery_level": &dst.MinBatteryLevel,
 		"only_when_charging": &dst.OnlyWhenCharging, "backup_directory": &dst.BackupDirectory,
 		"auto_backup_enabled": &dst.AutoBackupEnabled, "network_address": &dst.NetworkAddress,

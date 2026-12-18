@@ -56,6 +56,9 @@ type backupConfig struct {
 	DeviceType            string             `json:"device_type,omitempty"` // 移除设备后保留型号，供恢复面板展示
 	StartTime             string             `json:"start_time"`
 	EndTime               string             `json:"end_time"`
+	ScheduleMode          string             `json:"schedule_mode,omitempty"` // 空值兼容旧版按小时调度
+	Weekdays              int                `json:"weekdays,omitempty"`      // 位 0 表示周日，遵循 time.Weekday
+	Phone                 phoneSnapshot      `json:"phone_snapshot,omitzero"`
 	BackupInterval        int                `json:"backup_interval"` // 小时
 	MinBatteryLevel       int                `json:"min_battery_level"`
 	OnlyWhenCharging      bool               `json:"only_when_charging"`
@@ -324,7 +327,8 @@ func (app *application) defaultBackupConfig(udid, name string) *backupConfig {
 		History:           backupstore.Policy{Enabled: true, Count: 2},
 		UDID:              udid,
 		Name:              name,
-		StartTime:         "18:00",
+		ScheduleMode:      "daily",
+		StartTime:         "22:00",
 		EndTime:           "06:00",
 		BackupInterval:    24,
 		MinBatteryLevel:   20,

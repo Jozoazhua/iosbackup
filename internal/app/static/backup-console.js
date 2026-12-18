@@ -2,10 +2,10 @@
   'use strict';
   var doc = global.document;
   var groups = {
-    schedule: ['start_time', 'end_time', 'backup_interval', 'min_battery_level', 'only_when_charging', 'auto_backup_enabled'],
+    schedule: ['schedule_mode', 'weekdays', 'start_time', 'end_time', 'backup_interval', 'min_battery_level', 'only_when_charging', 'auto_backup_enabled'],
     connection: ['backup_directory', 'network_address']
   };
-  var fields = {start_time:'startTime',end_time:'endTime',backup_interval:'backupInterval',min_battery_level:'minBattery',only_when_charging:'chargingToggle',auto_backup_enabled:'autoBackupToggle',backup_directory:'backupDir',network_address:'networkAddress'};
+  var fields = {schedule_mode:'scheduleMode',weekdays:'weekdays',start_time:'startTime',end_time:'endTime',backup_interval:'backupInterval',min_battery_level:'minBattery',only_when_charging:'chargingToggle',auto_backup_enabled:'autoBackupToggle',backup_directory:'backupDir',network_address:'networkAddress'};
   var saved = {}, history = {}, layers = [], sequence = 0, recent = {};
   var pageStorageKey = 'iosbk.console.page.v1', pageStorageValue = '';
   function isBackupRunning(device) { return !!device.backing_up && (!device.active_operation || device.active_operation === 'backup'); }
@@ -75,7 +75,7 @@
     Object.keys(fields).forEach(function (key) {
       var n = get(fields[key] + '-' + u);
       config[key] = /Toggle$/.test(fields[key]) ? n.classList.contains('on') : n.value;
-      if (key === 'backup_interval' || key === 'min_battery_level') config[key] = Number(config[key]);
+      if (key === 'weekdays' || key === 'backup_interval' || key === 'min_battery_level') config[key] = Number(config[key]);
     });
     config.network_address = config.network_address.trim();
     return config;
@@ -89,17 +89,41 @@
     text('minBatLabel-' + u, saved[u].min_battery_level + '%');
     get('autoNote-' + u).classList.toggle('hidden', !saved[u].auto_backup_enabled);
     if(group==='connection')global.clearConnectionResults(u);
+    if(group==='schedule')scheduleControls(u);
     changed(get('setting-'+group+'-'+u));
   }
   function changed(target) {
     var content=target&&target.closest?target.closest('[data-settings-group]'):null;
     if(!content)return;
     var u=content.dataset.udid,group=content.dataset.settingsGroup,hint=content.querySelector('[data-group-dirty]');
+    if(group==='schedule')content.querySelector('[data-group-error]').textContent = '';
     if(hint)hint.classList.toggle('hidden',JSON.stringify(configPayload(group,readConfig(u)))===JSON.stringify(configPayload(group,saved[u])));
+  }
+  var weekdays = [1,2,3,4,5,6,0];
+  function scheduleControls(u) {
+    var mode = get('scheduleMode-'+u).value, choices = get('weekChoices-'+u), mask = get('weekdays-'+u);
+    choices.classList.toggle('hidden', mode !== 'weekly');
+    get('hourChoices-'+u).classList.toggle('hidden', mode !== 'interval');
+    text('scheduleNote-'+u, tr(mode === 'interval' ? 'schedule.intervalHint' : 'schedule.calendarHint'));
+    if (!choices.querySelector('input[type=checkbox]')) {
+      weekdays.forEach(function(day) {
+        var label = el('label'), input = el('input'), name = el('span',tr('schedule.day'+day));
+        name.setAttribute('data-i18n','schedule.day'+day);
+        input.type = 'checkbox'; input.value = 1 << day;
+        input.onchange = function() {
+          mask.value = input.checked ? mask.value | input.value : mask.value & ~input.value;
+        };
+        label.append(input,name); choices.append(label);
+      });
+    }
+    choices.querySelectorAll('input[type=checkbox]').forEach(function(input){ input.checked = !!(mask.value & input.value); });
   }
   function settingsSummary(u) {
     var config = saved[u]; if (!config) return;
-    text('scheduleSummary-' + u, tr(config.auto_backup_enabled ? 'console.scheduleOn' : 'console.scheduleOff', {start:config.start_time,end:config.end_time,hours:config.backup_interval}));
+    var frequency = tr('schedule.hours', {hours:config.backup_interval});
+    if (config.schedule_mode === 'daily') frequency = tr('schedule.daily');
+    if (config.schedule_mode === 'weekly') frequency = tr('schedule.weekly')+' '+weekdays.filter(function(day){return config.weekdays & (1 << day);}).map(function(day){return tr('schedule.day'+day);}).join(' ');
+    text('scheduleSummary-' + u, tr(config.auto_backup_enabled ? 'console.scheduleOn' : 'console.scheduleOff', {start:config.start_time,end:config.end_time,frequency:frequency}));
     text('connectionSummary-' + u, (config.network_address || tr('console.autoAddress')) + ' · ' + config.backup_directory);
   }
   function settings(u, group) {
@@ -110,6 +134,7 @@
       content.querySelectorAll('input[type="password"]').forEach(function (input) { input.value = ''; });
     }});
     entry.settingsDevice=u;entry.settingsGroup=group;
+    if (group === 'schedule') scheduleControls(u);
     if (group === 'encryption') global.loadEncStatus(u);
     if (groups[group]) {
       var save = content.querySelector('[data-group-save]'), cancel = content.querySelector('[data-group-cancel]');
@@ -117,6 +142,14 @@
       save.onclick = async function () {
         if (entry.busy) return;
         var payload = configPayload(group, readConfig(u));
+        if (group === 'schedule') {
+          if (!get('startTime-'+u).reportValidity() || !get('endTime-'+u).reportValidity()) return;
+          if (payload.schedule_mode === 'weekly' && !payload.weekdays) {
+            content.querySelector('[data-group-error]').textContent = tr('schedule.pickDay'); return;
+          }
+          if (payload.schedule_mode === 'interval' && !get('backupInterval-'+u).reportValidity()) return;
+          if (payload.schedule_mode !== 'interval') payload.backup_interval = saved[u].backup_interval;
+        }
         entry.busy = true; save.disabled = cancel.disabled = entry.closeButton.disabled = true;
         var controls=Array.from(content.querySelectorAll('input,select,textarea,.tgl'));
         var disabled=controls.map(function(control){var before=control.disabled;control.disabled=true;return before;});
@@ -283,7 +316,7 @@
     content.append(actions); entry=layer(content,tr('console.advancedBackup'),{titleKey:'console.advancedBackup'});
   }
   function selectSection(u, section) {
-    if (['backups','jobs','settings'].indexOf(section) < 0) section = 'backups';
+    if (['phone','backups','jobs','settings'].indexOf(section) < 0) section = 'phone';
     doc.querySelectorAll('[data-sec-panel][data-udid="'+u+'"]').forEach(function (panel) { panel.classList.toggle('hidden', panel.dataset.secPanel !== section); });
     doc.querySelectorAll('.snav[data-udid="'+u+'"]').forEach(function (tab) { var active = tab.dataset.sec === section; tab.classList.toggle('active', active); tab.setAttribute('aria-selected', String(active)); });
   }
@@ -304,7 +337,7 @@
       var u = card.dataset.udidCard, panel = get('panel-'+u);
       if (panel && !panel.classList.contains('hidden')) state.expanded = u;
       var tab = doc.querySelector('.snav.active[data-udid="'+u+'"]');
-      state.sections[u] = tab ? tab.dataset.sec : 'backups';
+      state.sections[u] = tab ? tab.dataset.sec : 'phone';
     });
     var raw = JSON.stringify(state);
     if (raw === pageStorageValue) return;
@@ -336,9 +369,13 @@
     var content=event.target.closest&&event.target.closest('[data-settings-group="connection"]');
     if(content)global.clearConnectionResults(content.dataset.udid);
   });
-  doc.addEventListener('change',function(event){changed(event.target);});
+  doc.addEventListener('change',function(event){
+    if ((event.target.id || '').startsWith('scheduleMode-')) scheduleControls(event.target.id.slice('scheduleMode-'.length));
+    changed(event.target);
+  });
   global.addEventListener('iosbk:localechange',function(){
     Object.keys(saved).forEach(settingsSummary);
+    layers.forEach(function(entry){if(entry.settingsGroup==='schedule')scheduleControls(entry.settingsDevice);});
     Object.keys(recent).forEach(renderRecent);
     var closeLabel = tr('console.close');
     layers.forEach(function (entry) {
