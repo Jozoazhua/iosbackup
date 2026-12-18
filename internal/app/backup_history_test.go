@@ -218,6 +218,51 @@ func TestBackupHistoryDisableReenable(t *testing.T) {
 		t.Fatal("history mutated")
 	}
 }
+func TestDisabledHistoryReusesCurrentAfterDeviceLocked(t *testing.T) {
+	app := historyTestApp(t)
+	historyCommand(t, app, "finished", "original", 0, nil)
+	if err := app.PerformBackup("CONTROL"); err != nil {
+		t.Fatal(err)
+	}
+	app.configs["CONTROL"].History.Enabled = false
+	var current string
+	app.backupCommand = func(ctx context.Context, _ string, args ...string) *execCmd {
+		current = args[len(args)-1]
+		return newExecCmd(ctx, "/bin/sh", "-c", "echo 'ErrorCode 208: Device locked (MBErrorDomain/208)' >&2; exit 48")
+	}
+	if err := app.PerformBackup("CONTROL"); err == nil {
+		t.Fatal("locked device unexpectedly succeeded")
+	} else if _, code := backupFailureState(err); code != "device_locked" {
+		t.Fatalf("expected a lock error, got %q", code)
+	}
+	var retry string
+	historyCommand(t, app, "finished", "updated", 0, &retry)
+	job, err := app.beginBackupJob("CONTROL", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = app.runBackupJob(job); err != nil {
+		t.Fatal(err)
+	}
+	if current == "" || retry != current || job.metrics.Copied != 0 || job.metrics.Cloned != 0 {
+		t.Fatal("retry prepared another copy")
+	}
+	points := historyPoints(t, app)
+	if len(points) != 1 {
+		t.Fatalf("expected one retained point, got %d", len(points))
+	}
+	for _, p := range points {
+		lease, err := app.backupStorage.stores[p.StoreID].Acquire(p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lease.Close()
+		if data, err := lease.Root.ReadFile("payload"); err != nil || string(data) != "original" || !p.Manual {
+			t.Fatal("previous history was not preserved", err)
+		}
+	}
+}
+
 func TestBackupHistoryShrinkNeedsPreview(t *testing.T) {
 	app := historyTestApp(t)
 	historyCommand(t, app, "finished", "good", 0, nil)

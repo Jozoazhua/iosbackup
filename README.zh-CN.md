@@ -44,7 +44,7 @@ iOS Backup 让你通过浏览器把 iPhone/iPad 备份到自己的 Linux 主机�
 
 本分支还支持每天、每周指定日期或按自定义小时间隔自动备份，失败后在计划时段内自动重试。可在设备卡片查看电量和存储信息，在备份浏览器按应用和分类查看空间占用，定位大文件。
 
-> 使用本分支的 [v1.6.0-3](CHANGELOG.md#v160-3) 时，请在运行 `docker compose up -d` 前将 `compose.yaml` 中的 `image` 改为 `ghcr.io/jozoazhua/iosbackup:v1.6.0-3`。下方快速开始下载的配置默认使用上游镜像。
+> 使用本分支的 [v1.6.0-4](CHANGELOG.md#v160-4) 时，请在运行 `docker compose up -d` 前将 `compose.yaml` 中的 `image` 改为 `ghcr.io/jozoazhua/iosbackup:v1.6.0-4`。下方快速开始下载的配置默认使用上游镜像。
 
 ## 快速开始
 

@@ -366,13 +366,16 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 					return err
 				}
 			}
-			writer := copyProgressWriter{out: out, advance: func(n int) { report.Bytes += int64(n); emit(false) }}
 			if report.ClonedFiles > 0 {
 				report.Mode = "mixed"
 			} else {
 				report.Mode = "copy"
 			}
-			if err = copyBytes(ctx, writer, io.LimitReader(in, initial.Size()), buffer); err != nil {
+			err = copyFileData(ctx, out, in, initial.Size(), buffer, func(n int64) {
+				report.Bytes += n
+				emit(false)
+			})
+			if err != nil {
 				return err
 			}
 		}
@@ -431,18 +434,35 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 	return report, err
 }
 
-type copyProgressWriter struct {
-	out     io.Writer
-	advance func(int)
+// 保留原始文件描述符，让 Go 在 Linux 上尝试 copy_file_range。
+// 按块限制取消延迟和进度间隔，小文件共用缓冲区，避免逐文件分配。
+func copyFileData(ctx context.Context, out, in *os.File, size int64, buffer []byte, advance func(int64)) error {
+	for size > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var n int64
+		var err error
+		if size <= int64(len(buffer)) {
+			if _, err = io.ReadFull(in, buffer[:size]); err != nil {
+				return err
+			}
+			written, writeErr := out.Write(buffer[:size])
+			n, err = int64(written), writeErr
+		} else {
+			n, err = io.CopyN(out, in, min(size, 4<<20))
+		}
+		if n > 0 {
+			advance(n)
+			size -= n
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
 }
 
-func (w copyProgressWriter) Write(p []byte) (int, error) {
-	n, err := w.out.Write(p)
-	if n > 0 {
-		w.advance(n)
-	}
-	return n, err
-}
 func sameFileVersion(a, b os.FileInfo) bool {
 	return a != nil && b != nil && a.Mode().IsRegular() && b.Mode().IsRegular() && os.SameFile(a, b) && a.Size() == b.Size() && a.Mode() == b.Mode() && a.ModTime() == b.ModTime() && fileIdentity(a) == fileIdentity(b)
 }

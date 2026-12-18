@@ -171,6 +171,7 @@ for(const locale of ['en','zh-CN'])test('performance, space and compatible histo
  const flush=()=>new Promise(setImmediate),text=()=>f.flatten(body).map(c=>c.textContent);
  await f.open();await flush();
  assert.ok(text().includes('50 B/s')); assert.ok(text().includes('500 B'));
+ assert.ok(text().includes(catalogs[locale]['insights.copied']));assert.ok(text().includes('100 B'));
  const nav=body.children[0];
  await nav.children[1].onclick();assert.ok(text().includes(catalogs[locale]['insights.low']));
  await nav.children[2].onclick();await flush();

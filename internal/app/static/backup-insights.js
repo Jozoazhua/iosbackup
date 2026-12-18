@@ -45,6 +45,9 @@
     note(host,title); host.append(plot);
   }
   const avg = p => p.metered && p.device_ms > 0 ? p.received * 1000 / p.device_ms : null;
+  function copyMetrics(host,p) {
+    metrics(host,[[t('cloned'),bytes(p.cloned_bytes)],[t('copied'),bytes(p.copied_bytes)]]);
+  }
   function report(host, job, previous) {
     if (!host) return;
     host.replaceChildren();
@@ -74,6 +77,7 @@
     }
     breakdown(host,[[t('prepare'),p.prepare_ms],[t('device'),p.device_ms],
       [tr('check.title'),p.check_ms],[t('commit'),p.history_ms]],p.total_ms);
+    if (p.cloned_bytes || p.copied_bytes) copyMetrics(host,p);
     if (p.device_ms>0 && Object.keys(phases).length) {
       const details=node('details');
       details.append(node('summary',t('timing',{share:Math.round(100*p.device_ms/p.total_ms)})));
@@ -120,7 +124,7 @@
     const last=jobs.find(j=>j.performance.cloned_bytes || j.performance.copied_bytes);
     if (last) {
       note(host,t('lastCopy',{time:date(last.started_at)}));
-      metrics(host,[[t('cloned'),bytes(last.performance.cloned_bytes)],[t('copied'),bytes(last.performance.copied_bytes)]]);
+      copyMetrics(host,last.performance);
     }
     if (d.policy.enabled && source.available && size!=null) note(host,t('reserve',{size:bytes(size)}),free!=null && free<size);
     note(host,t('shared'));

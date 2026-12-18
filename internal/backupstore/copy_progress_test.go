@@ -1,6 +1,7 @@
 package backupstore
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,52 @@ import (
 	"path/filepath"
 	"testing"
 )
+
+func TestCopyFileDataProgressAndIsolation(t *testing.T) {
+	for _, size := range []int{0, 128 << 10, 128<<10 + 1, 5<<20 + 13} {
+		src, dst := copyFixture(t)
+		data := bytes.Repeat([]byte("backup123"), size/9+1)[:size]
+		if err := os.WriteFile(filepath.Join(src, "large"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		report, err := CopyTree(t.Context(), src, dst, CopyOptions{})
+		if err != nil || report.Bytes != report.TotalBytes || report.Mode != "copy" || report.ClonedBytes != 0 {
+			t.Fatalf("size %d: %+v %v", size, report, err)
+		}
+		got, err := os.ReadFile(filepath.Join(dst, "large"))
+		if err != nil || !bytes.Equal(data, got) {
+			t.Fatalf("incorrect copy of %d bytes: %v", size, err)
+		}
+		if err := os.Truncate(filepath.Join(dst, "large"), 0); err != nil {
+			t.Fatal(err)
+		}
+		original, err := os.ReadFile(filepath.Join(src, "large"))
+		if err != nil || !bytes.Equal(original, data) {
+			t.Fatalf("modified original of %d bytes: %v", size, err)
+		}
+	}
+}
+
+func TestCopyFileDataCancelWithinFile(t *testing.T) {
+	src := t.TempDir()
+	dst := filepath.Join(t.TempDir(), "copy")
+	const size = 20 << 20
+	if err := os.WriteFile(filepath.Join(src, "large"), make([]byte, size), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var at int64
+	report, err := CopyTree(ctx, src, dst, CopyOptions{Progress: func(r CopyReport) {
+		if r.Phase == "copying" && r.Bytes > 0 && at == 0 {
+			at = r.Bytes
+			cancel()
+		}
+	}})
+	if !errors.Is(err, context.Canceled) || at == 0 || at >= size || report.Bytes != at || report.Files != 0 {
+		t.Fatalf("cancelled at %d: %+v %v", at, report, err)
+	}
+}
 
 func TestCopyProgressReportsTotalsAndLargeFileActivity(t *testing.T) {
 	src := t.TempDir()

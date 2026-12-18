@@ -44,7 +44,7 @@ Files of equal size are marked as unverified by default. You can optionally veri
 
 This fork also supports daily, weekly and hourly schedules with automatic retries within the scheduled window. Check battery and storage on the device card, then use the backup browser to find large files and see usage by app and category.
 
-> To use [v1.6.0-3](CHANGELOG.md#v160-3) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.0-3` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image.
+> To use [v1.6.0-4](CHANGELOG.md#v160-4) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.0-4` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image.
 
 ## Quick start
 

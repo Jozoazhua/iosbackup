@@ -2,6 +2,18 @@
 
 This project follows Semantic Versioning. Release dates and source metadata are frozen in [`release/manifest.env`](release/manifest.env); this file does not duplicate the current release date.
 
+## v1.6.0-4
+
+### English
+
+- When file cloning is unavailable, large files can use in-kernel copying on Linux. The backup process checks for cancellation between chunks.
+- Each task’s performance report shows how much data was cloned and how much was copied during local preparation.
+
+### 中文
+
+- 文件无法克隆时，大文件在支持的 Linux 文件系统上可使用内核复制。程序在分块之间检查取消请求。
+- 单次任务的性能报告分别显示本地准备阶段的文件克隆量和普通复制量。
+
 ## v1.6.0-3
 
 ### English
