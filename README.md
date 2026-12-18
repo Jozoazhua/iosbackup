@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="#backup-analysis-and-management">Backup analysis and management</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/OPERATIONS.md">Documentation</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
@@ -28,6 +29,22 @@
 </p>
 
 iOS Backup lets you back up an iPhone or iPad to your own Linux host or NAS through a browser. It is designed for one administrator and runs libimobiledevice, usbmuxd2, and netmuxd in a privileged container. It supports USB device discovery, scheduled backups, read-only backup inspection, and optional notifications.
+
+## Backup analysis and management
+
+On a device’s **Backup list** tab, expand **Backup performance, storage and changes**.
+
+| Feature | What you can do |
+| --- | --- |
+| Performance report | Review stage durations, average and peak receive speeds, and the transfer graph. Compare the last 10 tasks with reports. Reports remain available even when the event log is trimmed. |
+| Storage | Check current and historical backup sizes, free disk space, and how much data was cloned or copied. Combine retention rules by count, day, week and month, then preview which backups would be removed. |
+| Compare backups | Review added, deleted and modified files by app, category or path. Start with the two latest normal backups from the same device and encryption generation, or select another compatible pair. |
+
+Files of equal size are marked as unverified by default. You can optionally verify their contents with SHA-256 for unencrypted backups. Encrypted comparisons require the saved password for that generation and temporarily decrypt only the manifests. See the [backup history guide](docs/manual/backup-history.md).
+
+This fork also supports daily, weekly and hourly schedules with automatic retries within the scheduled window. Check battery and storage on the device card, then use the backup browser to find large files and see usage by app and category.
+
+> To use [v1.6.0-3](CHANGELOG.md#v160-3) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.0-3` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image.
 
 ## Quick start
 
@@ -74,7 +91,7 @@ The container requires `--privileged`, `--network host`, `/dev/bus/usb:/dev/bus/
 
 ## Upgrade and rollback
 
-Back up `data/backups`, `data/configs`, `data/lockdown`, Compose configuration, and external credentials first. With the default `latest` image, run `docker compose pull` and `docker compose up -d` to download and run the new image. If you pinned a version, change Compose's `image` back to `ghcr.io/razeencheng/iosbackup:latest`. Verify `/healthz`, `/api/version`, logs, pairing, and a complete USB backup on a non-critical device.
+Back up `data/backups`, `data/configs`, `data/lockdown`, Compose configuration, and external credentials first. With the default `latest` image, run `docker compose pull` and `docker compose up -d` to download and run the new image. If you pinned this fork, update the `ghcr.io/jozoazhua/iosbackup` tag in Compose to the desired version before running those commands. Verify `/healthz`, `/api/version`, logs, pairing, and a complete USB backup on a non-critical device.
 
 Before rollback, follow the [rollback steps](docs/manual/upgrade.md#rollback-steps) to confirm that the target version can read the current data and configuration, then change Compose's `image` and recreate the container. Do not roll back persisted data blindly: restore the volume snapshot only when the release notes say the on-disk format is incompatible. Use the recorded old version tag or digest for rollback; the mutable `latest` tag cannot identify an old version.
 

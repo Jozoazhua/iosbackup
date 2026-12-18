@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="#备份分析与管理">备份分析与管理</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/OPERATIONS.zh-CN.md">使用文档</a> ·
   <a href="#排错">常见问题</a> ·
@@ -28,6 +29,22 @@
 </p>
 
 iOS Backup 让你通过浏览器把 iPhone/iPad 备份到自己的 Linux 主机或 NAS，由一位管理员管理。它在特权容器中运行 libimobiledevice、usbmuxd2 和 netmuxd，支持发现 USB 设备、定时备份和只读查看备份，也可以配置通知。
+
+## 备份分析与管理
+
+在设备卡片中选择 **备份列表 → 备份性能、空间与差异**。
+
+| 功能 | 用途 |
+| --- | --- |
+| 性能报告 | 查看各阶段耗时、平均和峰值接收速度、传输曲线，对比最近 10 次有报告的任务。即使事件日志被裁剪，性能报告仍会保留。 |
+| 空间管理 | 查看当前备份和历史版本的大小、磁盘余量及克隆和复制的数据量。可按份数、天、周、月组合保留历史版本，清理前预览受影响的备份。 |
+| 差异对比 | 默认对比同一设备、同一加密代次下最近两份正常历史备份。按应用、分类或文件路径查看新增、删除和修改的文件，也可另选版本。 |
+
+同大小文件默认标为“内容未核实”。未加密备份可选用 SHA-256 校验内容。加密备份需要已保存的历史密码，仅临时解密清单。详见[历史备份使用指南](docs/manual/backup-history.zh-CN.md)。
+
+本分支还支持每天、每周指定日期或按自定义小时间隔自动备份，失败后在计划时段内自动重试。可在设备卡片查看电量和存储信息，在备份浏览器按应用和分类查看空间占用，定位大文件。
+
+> 使用本分支的 [v1.6.0-3](CHANGELOG.md#v160-3) 时，请在运行 `docker compose up -d` 前将 `compose.yaml` 中的 `image` 改为 `ghcr.io/jozoazhua/iosbackup:v1.6.0-3`。下方快速开始下载的配置默认使用上游镜像。
 
 ## 快速开始
 
@@ -74,7 +91,7 @@ NAS 没有 USB 口？可开启实验性的[远程 USB 连接器](docs/manual/con
 
 ## 升级与回滚
 
-先备份 `data/backups`、`data/configs`、`data/lockdown`、Compose 配置和外部凭据。默认使用 `latest`，执行 `docker compose pull` 与 `docker compose up -d` 即可拉取并运行新镜像。如曾固定版本，直接将 Compose 的 `image` 改回 `ghcr.io/razeencheng/iosbackup:latest`。检查 `/healthz`、`/api/version`、日志和配对状态，并在非关键设备上重新验证一次完整 USB 备份。
+先备份 `data/backups`、`data/configs`、`data/lockdown`、Compose 配置和外部凭据。默认使用 `latest`，执行 `docker compose pull` 与 `docker compose up -d` 即可拉取并运行新镜像。如已固定本分支的版本，先将 Compose 中 `ghcr.io/jozoazhua/iosbackup` 的标签改为目标版本，再执行上述命令。检查 `/healthz`、`/api/version`、日志和配对状态，并在非关键设备上重新验证一次完整 USB 备份。
 
 需要回滚时，先按[回滚步骤](docs/manual/upgrade.zh-CN.md#回滚步骤)确认目标版本能读取当前数据和配置，再修改 Compose 的 `image` 并重建容器。不要盲目回滚持久化数据；只有发布说明确认磁盘格式不兼容时，才恢复卷快照。回滚时使用提前记录的旧版本标签或 digest；`latest` 会变化，不能用来指定旧版本。
 
