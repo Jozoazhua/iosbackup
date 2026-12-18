@@ -254,7 +254,7 @@ func TestCopyCloneCapacityBudgetAndFallback(t *testing.T) {
 			}
 			report, err := copyTreeWith(context.Background(), src, dst, CopyOptions{PreferClone: true, ReserveBytes: 64 << 10}, capacity, clone)
 			if mode == "clone" {
-				if err != nil || report.Mode != "clone" {
+				if err != nil || report.Mode != "clone" || report.ClonedBytes != report.Bytes || report.ClonedBytes == 0 {
 					t.Fatal("clone was charged the full logical size", report, err)
 				}
 			} else if !errors.Is(err, ErrCapacity) {

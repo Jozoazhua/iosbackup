@@ -2,6 +2,20 @@
 
 This project follows Semantic Versioning. Release dates and source metadata are frozen in [`release/manifest.env`](release/manifest.env); this file does not duplicate the current release date.
 
+## v1.6.0-3
+
+### English
+
+- Review backup timings, transfer rates and recent trends even when the event log has been trimmed.
+- View disk space and clone or copy usage. Preview retention changes by day, week or month before cleaning up history.
+- Compare two compatible backups by app, category and file path. Optionally verify same-size files in unencrypted backups using SHA-256.
+
+### 中文
+
+- 查看备份阶段耗时、传输速度和近期趋势，事件日志被裁剪后仍可查看性能报告。
+- 查看磁盘空间和克隆、复制用量，支持按天、周、月保留历史备份，清理前可预览影响范围。
+- 按应用、分类和文件路径对比两份兼容的历史备份。未加密备份可选用 SHA-256 核实同大小文件的内容。
+
 ## v1.6.0-2
 
 ### English

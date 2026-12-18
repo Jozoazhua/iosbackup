@@ -24,6 +24,7 @@ const (
 
 // 检查结果只保存覆盖范围与计数；不保存备份内部路径，也不承诺内容哈希或恢复兼容性。
 type backupCheckResult struct {
+	encryption         string
 	LastCompleted      *backupCheckResult `json:"last_completed,omitempty"`
 	ID                 string             `json:"id,omitempty"`
 	Kind               string             `json:"kind"`
@@ -154,6 +155,10 @@ func (limit plistReadLimit) runBackupCheck(ctx context.Context, src backupIndexS
 	if !ok {
 		result.State, result.Reason = "issues", "metadata_invalid"
 		return
+	}
+	result.encryption = "unencrypted"
+	if encrypted {
+		result.encryption = "encrypted"
 	}
 	if _, err = limit.readPlist(ctx, root, "Info.plist", converter); err != nil {
 		fail(err)

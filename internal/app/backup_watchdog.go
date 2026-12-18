@@ -21,6 +21,7 @@ var errBackupStalled = errors.New("backup stalled and was stopped; check device 
 // backupActivity 只属于一次命令。设备发现、防休眠续租、普通日志都不能续期。
 // 配套工具报告实际协议字节/消息计数；旧工具仅以可确认的输出进度变化为后备。
 type backupActivity struct {
+	meter           *backupMeter
 	mu              sync.Mutex
 	last            time.Time
 	phase           string
@@ -287,7 +288,7 @@ func (a *backupActivity) observe(line, stream string, at time.Time) (backupProgr
 	}
 	if stream == "STDERR" && strings.HasPrefix(line, "IOSBK_ACTIVITY ") {
 		parts := strings.Fields(line)
-		if len(parts) != 3 {
+		if len(parts) != 3 && len(parts) != 6 {
 			return backupProgressUpdate{}, true
 		}
 		seq, err := strconv.ParseUint(parts[1], 10, 64)
@@ -302,6 +303,7 @@ func (a *backupActivity) observe(line, stream string, at time.Time) (backupProgr
 		if seq < a.sequence {
 			return backupProgressUpdate{}, true
 		}
+		a.meter.observe(at, parts[2], parts[3:])
 		// 只比较同一传输方向的原生计数。等待阶段的消息计数和文件进度条不代表吞吐量。
 		update := backupProgressUpdate{Phase: parts[2]}
 		if a.native && a.phase == parts[2] && (a.phase == "sending" || a.phase == "receiving") && !a.last.Before(a.phaseStarted) {
@@ -459,6 +461,11 @@ func (app *application) runBackupCommand(ctx context.Context, cancel context.Can
 	}
 
 	activity := &backupActivity{last: time.Now(), phase: "preparing"}
+	app.mu.RLock()
+	if job := app.backupJobs[udid]; job != nil && job.id == sessionID {
+		activity.meter = job.metrics
+	}
+	app.mu.RUnlock()
 	handshake := newBackupHandshakeDiagnostics()
 	var readers sync.WaitGroup
 	var writers []*io.PipeWriter

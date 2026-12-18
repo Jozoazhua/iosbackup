@@ -12,6 +12,8 @@ The stop confirmation describes the selected task's storage mode. In history mod
 
 Enable history under **Device settings → Backup retention → Edit**, choose **1–365 backups**, then save. History is on by default for new devices and the count is prefilled with **2**. Retain the latest N normal backups by completion time, including the latest version; backups on the same day each count. Pinned backups are retained separately. Without a new successful backup, the retained normal backups do not expire. Enabling, disabling or making points eligible for cleanup requires confirmation. Changes with no cleanup impact save directly after a server preview. Saving an active policy also cleans up eligible points; a stale preview must be refreshed.
 
+Optionally keep every ordinary backup from the last 1–365 days and the newest ordinary backup per week for 1–52 weeks or per month for 1–120 months. Each rule defaults to zero (off). Windows use the deployment time zone and include today, the current Monday-based week and the current month. A backup stays if it satisfies any rule. The preview shows eligible points and their known logical size.
+
 If a v1.5.5 import failed while preparing storage for a backup with a large plist, upgrade to a version containing the fix and choose **Retry storage preparation** in the device’s retention settings. The app resumes the saved policy and preserves the original backup.
 
 Storage preparation continues in the background after submission, so you can leave the page. Settings show whether preparation is running, the policy has taken effect, or it failed. An interrupted operation can retry the submitted settings; incomplete copies are not treated as complete. Reopen settings to check the result. Saved settings and cleanup results are shown separately; active readers can defer cleanup. Local preparation reports waiting, scanning, copying and verification separately from the phone backup. The copy percentage only measures local preparation.
@@ -23,6 +25,14 @@ Each new backup uses an independent work copy. Storage that passes the fast-clon
 Reordering entries in an encrypted keybag does not create a new retention generation. When a full backup creates a different keybag, the app tries the saved historical password locally against both keybags before continuing the same generation's count policy. Without a password, with an unsupported format, or when this cannot be verified, backups can still run but older generations stay protected and may exceed the count. An upgrade does not merge or collect existing older generations. This verification does not decrypt backup files or enable encrypted-manifest checks.
 
 Turning history off stops new points and automatic cleanup. Existing points become manually retained, while later ordinary backups use a separate writable current set. The Backups tab displays that current set separately and retains its check and file-list actions. Turning history back on only manages new points automatically.
+
+## Backup performance, storage and changes
+
+Expand **Backup performance, storage and changes** on the device’s backups page.
+
+- **Performance report** shows up to ten recent reports. Job details also show individual reports. Event trimming does not affect measurements. Average receive rate uses the whole device command, peak uses fixed 10-second windows and the chart merges adjacent windows beyond 240 samples. Receiving includes local writes. Protocol waits can include both device processing and network delays. Interrupted jobs count only reported transfers. Older tools lack separate counters.
+- **Storage** shows current and historical logical sizes, total and available volume capacity and the last measured clone and copy volumes. A warning appears below 10% free space. Open retention settings to preview cleanup. The next-copy estimate assumes a full copy of the baseline. Allow extra space for changes and temporary files.
+- **Compare backups** defaults to the latest two normal points for the same device and encryption generation. The application attempts to precompute changes after publication and keeps results in memory only. It matches regular files by domain and path, using stored object sizes. A rename appears as a removal and an addition. Equal or unavailable sizes leave content unverified. Optional SHA-256 comparison reads equal-size files in unencrypted backups. Encrypted backups require the historical password and temporarily decrypt only the manifest. Totals cover the entire manifest, with up to 200 paths shown. You can cancel a comparison. A new backup on the device takes priority.
 
 ## Inspect, check and delete a point
 

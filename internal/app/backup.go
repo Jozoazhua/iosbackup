@@ -171,7 +171,12 @@ func (app *application) PerformBackup(udid string) error {
 
 // runBackupJob 共用执行、通知和收束，所有资源在终态发布前释放。
 func (app *application) runBackupJob(job *backupJob) (retErr error) {
-	defer func() { app.finishBackupJob(job, retErr) }()
+	defer func() {
+		if job.metrics != nil && app.backupJobRecords != nil {
+			app.backupJobRecords.savePerformance(job.id, job.metrics.finish(time.Now()))
+		}
+		app.finishBackupJob(job, retErr)
+	}()
 	udid, cfg, device := job.udid, job.config, job.device
 	var check *backupCheckResult
 	backupLog := func(message string) { app.addLog(udid, backupSessionLog(job.id, message)) }
@@ -293,7 +298,9 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		}
 		err = app.startHistoryCurrentWrite(job, history)
 		if err == nil {
+			job.metrics.startCommand(time.Now(), effectiveRequest.Mode)
 			err = app.runBackupCommand(job.ctx, job.cancel, device, job.id, backupDir, effectiveRequest)
+			job.metrics.endCommand(time.Now())
 		}
 	}
 	if (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) && context.Cause(job.ctx) != nil {
@@ -336,9 +343,16 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		backupLog(fmt.Sprintf("event=backup.metadata_save_failed error=%v", saveErr))
 	}
 	backupLog("event=backup.completed")
+	checkStart := time.Now()
 	result := app.quickCheckBackup(job)
 	check = &result
+	historyStart := time.Now()
 	app.finishBackupHistory(job, history, check, executionAt)
+	if job.metrics != nil {
+		job.metrics.Encryption = result.encryption
+		job.metrics.CheckMS = historyStart.Sub(checkStart).Milliseconds()
+		job.metrics.HistoryMS = time.Since(historyStart).Milliseconds()
+	}
 	return nil
 }
 

@@ -335,3 +335,23 @@ func TestStoreGCPendingPinDoesNotChangeCheck(t *testing.T) {
 		t.Fatal("pin promoted pending result")
 	}
 }
+
+func TestCalendarRetentionUnion(t *testing.T) {
+	c, r := retentionFixture()
+	r.Policy = Policy{Enabled: true, Count: 1, Days: 2, Weeks: 2, Months: 2}
+	// Sunday 25 Oct. Keep this weekend, last week's newest, and last month's newest.
+	ages := []int{0, 1, 3, 7, 8, 25, 26, 28, 60}
+	ids := []string{}
+	for i, d := range ages {
+		ids = append(ids, retentionPoint(&c, r, i, d, "UTC"))
+	}
+	plan, err := PlanRetention(c, r, map[string]int{ids[8]: 1})
+	if err != nil || len(plan.Delete) != 4 || plan.Retain[ids[0]] != "recent" || plan.Retain[ids[1]] != "daily" || plan.Retain[ids[3]] != "weekly" || plan.Retain[ids[5]] != "monthly" || plan.Retain[ids[8]] != "in_use" {
+		t.Fatalf("%+v %v", plan, err)
+	}
+	for _, bad := range []Policy{{Days: -1}, {Weeks: 53}, {Months: 121}} {
+		if _, err := bad.Normalize(); err == nil {
+			t.Fatal(bad)
+		}
+	}
+}

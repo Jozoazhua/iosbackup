@@ -13,7 +13,7 @@ import (
 func TestBackupJobsFollowExecutionAndRestart(t *testing.T) {
 	app, _ := backupControlFixture(t)
 	app.backupCommand = func(ctx context.Context, _ string, _ ...string) *execCmd {
-		return newExecCmd(ctx, "/bin/sh", "-c", "printf 'IOSBK_ACTIVITY 1 receiving\\n' >&2; printf 'Backup Successful.\\n'")
+		return newExecCmd(ctx, "/bin/sh", "-c", "printf 'IOSBK_ACTIVITY 108 receiving 100 5 3\\n' >&2; printf 'Backup Successful.\\n'")
 	}
 	dir := t.TempDir()
 	app.backupJobRecords = openJobTestStore(t, dir, defaultBackupJobLimits())
@@ -41,6 +41,9 @@ func TestBackupJobsFollowExecutionAndRestart(t *testing.T) {
 	restored := openJobTestStore(t, dir, defaultBackupJobLimits())
 	if records = restored.list("PHONE"); len(records) != 1 || records[0].State != "succeeded" {
 		t.Fatalf("restored=%+v", records)
+	}
+	if p := records[0].Performance; p == nil || !p.Metered || p.Received != 100 || p.Sent != 5 || p.Messages != 3 || p.Effective != "full" {
+		t.Fatalf("restored performance=%+v", p)
 	}
 }
 

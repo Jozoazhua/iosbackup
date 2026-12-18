@@ -20,6 +20,7 @@ type historyCurrentSourceView struct {
 }
 
 type historyStorageView struct {
+	TotalBytes     uint64    `json:"total_bytes,omitempty"`
 	State          string    `json:"state"`
 	AvailableBytes *uint64   `json:"available_bytes,omitempty"`
 	CheckedAt      time.Time `json:"checked_at"`
@@ -93,6 +94,7 @@ func historyCapacityView(capacity backupstore.Capacity, err error, at time.Time)
 	// 只调用文件系统容量查询，不遍历内容，也不在读取请求中创建克隆探测文件。
 	view := historyStorageView{State: "unavailable", CheckedAt: at, CopyStrategy: "unknown", ErrorCode: i18n.HistoryUnavailable}
 	if err == nil && capacity.BytesKnown {
+		view.TotalBytes = capacity.TotalBytes
 		view.State, view.AvailableBytes, view.ErrorCode = "available", &capacity.Bytes, ""
 	}
 	return view

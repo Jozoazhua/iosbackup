@@ -101,54 +101,66 @@ func decryptBackupManifest(ctx context.Context, src io.Reader, size int64, dst i
 }
 
 func (m *backupIndexCoordinator) analyzeEncryptedBackup(ctx context.Context, src backupIndexSource) (analysis *backupAnalysis, err error) {
-	env, err := m.app.backupPasswordEnvAt(src.UDID, filepath.Dir(src.Directory))
-	if err != nil {
+	var builder backupAnalysisBuilder
+	if err := m.visitEncryptedBackup(ctx, src, builder.add); err != nil {
 		return nil, err
 	}
+	return builder.finish(), nil
+}
+
+func (m *backupIndexCoordinator) visitEncryptedBackup(ctx context.Context, src backupIndexSource, visit func(backupIndexRecord, int64) error) (err error) {
+	env, err := m.app.backupPasswordEnvAt(src.UDID, filepath.Dir(src.Directory))
+	if err != nil {
+		return err
+	}
 	if len(env) == 0 {
-		return nil, indexReadError(i18n.BackupPasswordMissing, errBackupIndexEncrypted, nil)
+		return indexReadError(i18n.BackupPasswordMissing, errBackupIndexEncrypted, nil)
 	}
 	root, err := openBackupIndexRoot(src)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer root.Close()
 	if err := requireStableBackupManifest(root, "Manifest.db"); err != nil {
-		return nil, err
+		return err
 	}
 	manifest, err := m.app.plistLimit().readPlist(ctx, root, "Manifest.plist", nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var key [32]byte
 	defer clear(key[:])
 	if err := unlockBackupManifest(ctx, manifest, strings.TrimPrefix(env[0], "BACKUP_PASSWORD="), &key); err != nil {
-		return nil, err
+		return err
 	}
 	file, info, err := openBackupIndexRegular(root, "Manifest.db")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer file.Close()
 
 	tmp, err := m.store.stageManifest(src, info.Size())
 	if err != nil {
-		return nil, err
+		return err
 	}
+	reserved := info.Size()
 	defer func() {
 		m.store.mu.Lock()
 		defer m.store.mu.Unlock()
-		m.store.reserved -= info.Size()
+		m.store.reserved -= reserved
 		if cleanupErr := errors.Join(tmp.Close(), os.Remove(tmp.Name())); cleanupErr != nil {
-			analysis = nil
 			err = errors.Join(err, cleanupErr)
 		}
 	}()
 	if err := decryptBackupManifest(ctx, file, info.Size(), tmp, &key); err != nil {
-		return nil, err
+		return err
 	}
 	clear(key[:])
-	var builder backupAnalysisBuilder
+	// The next manifest's budget check sees the completed file in diskUsage.
+	m.store.mu.Lock()
+	m.store.reserved -= reserved
+	reserved = 0
+	m.store.mu.Unlock()
 	emit := func(row backupManifestRow) error {
 		if row.Flags != 1 {
 			return nil
@@ -157,7 +169,7 @@ func (m *backupIndexCoordinator) analyzeEncryptedBackup(ctx context.Context, src
 		if err != nil {
 			return err
 		}
-		return builder.add(backupIndexRecord{Domain: row.Domain, RelativePath: row.RelativePath}, size)
+		return visit(backupIndexRecord{FileID: row.FileID, Domain: row.Domain, RelativePath: row.RelativePath}, size)
 	}
 	if m.app.manifestRows != nil {
 		err = m.app.manifestRows(ctx, tmp.Name(), emit)
@@ -165,12 +177,12 @@ func (m *backupIndexCoordinator) analyzeEncryptedBackup(ctx context.Context, src
 		err = streamBackupManifestFileRows(ctx, cmdSQLite3, tmp, emit)
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := requireStableBackupManifest(root, "Manifest.db"); err != nil {
-		return nil, err
+		return err
 	}
-	return builder.finish(), nil
+	return nil
 }
 
 // 大清单可能超过容器 /tmp。与并发 CSV 生成共用索引空间预算和暂存文件回收规则。

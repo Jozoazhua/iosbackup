@@ -67,7 +67,9 @@ type backupIndexPendingRetry struct {
 }
 
 type backupIndexCoordinator struct {
-	captures map[string]*backupIndexOnlineCapture
+	diffs     map[string]*diffRun
+	diffCache map[string]diffCache
+	captures  map[string]*backupIndexOnlineCapture
 	// 锁序为 coordinator.mu -> store.mu / app.mu；持有 app.mu 时不得调用协调器。
 	// 扫描不持有这些锁，短暂发布事务与写入准入共享此锁。
 	mu             sync.Mutex
@@ -640,6 +642,7 @@ func (app *application) beginBackupIndexWrite(udid, root string, changed bool) *
 	src := backupIndexSource{UDID: udid, Directory: filepath.Join(absolute, udid), Key: indexDigest(filepath.Clean(absolute) + "\x00" + udid)}
 	m := app.backupIndexManager()
 	m.mu.Lock()
+	diffDone := m.cancelDiffUnsafe(udid)
 	m.epochs[udid]++
 	lease := &backupIndexWrite{source: src, changed: changed, epoch: m.epochs[udid]}
 	m.writes[udid] = lease
@@ -665,6 +668,9 @@ func (app *application) beginBackupIndexWrite(udid, root string, changed bool) *
 	m.mu.Unlock()
 	if done != nil {
 		<-done
+	}
+	if diffDone != nil {
+		<-diffDone
 	}
 	if onlineDone != nil {
 		<-onlineDone
@@ -775,6 +781,7 @@ func (app *application) invalidateBackupIndexDevice(udid string) {
 	}
 	m.mu.Lock()
 	m.epochs[udid]++
+	m.cancelDiffUnsafe(udid)
 	m.cancelPendingRetryUnsafe(udid)
 	if c := m.captures[udid]; c != nil {
 		c.cancel()
@@ -792,6 +799,10 @@ func (app *application) invalidateBackupIndexDevice(udid string) {
 func (m *backupIndexCoordinator) close() {
 	m.mu.Lock()
 	m.closed = true
+	for _, run := range m.diffs {
+		run.cancel()
+	}
+	clear(m.diffCache)
 	m.app.mu.RLock()
 	for _, check := range m.app.backupChecks {
 		check.cancel()

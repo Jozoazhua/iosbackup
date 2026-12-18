@@ -118,6 +118,7 @@
     if(view.job&&view.job.persistence==='pending'&&view.job.completed_at&&!String(view.job.completed_at).startsWith('0001-'))warnings.push(tr('jobs.saving'));
     if(view.truncated)warnings.push(tr('jobs.truncated',{count:view.job&&view.job.dropped||0}));
     text('jobWarning-'+u,warnings.join(' '));show('jobWarning-'+u,!!warnings.length);text('jobDetailWarning-'+u,warnings.join(' '));show('jobDetailWarning-'+u,!!warnings.length);
+    if(global.IOSBKInsights)global.IOSBKInsights.report(document.getElementById('jobPerformance-'+u),view.job);
     if(!view.job){var exportLink=document.getElementById('jobExport-'+u);if(exportLink)exportLink.removeAttribute('href');text('jobResult-'+u,tr(view.missing?'console.jobMissing':'history.loading'));['jobDevice-','jobMode-','jobSource-','jobActivity-','jobCheck-','jobEvents-','jobOutcomes-'].forEach(function(prefix){text(prefix+u,'');});var related=document.getElementById('jobPoint-'+u);if(related)related.replaceChildren();return;}
     var job=view.job;
     text('jobDevice-'+u,job.device_name||'');

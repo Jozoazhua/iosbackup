@@ -33,6 +33,9 @@ func capacityFromStatfs(stat syscall.Statfs_t) Capacity {
 	c := Capacity{BytesKnown: unit > 0 && stat.Bavail <= math.MaxInt64, InodesKnown: stat.Files > 0 && stat.Files <= math.MaxInt64 && stat.Ffree <= math.MaxInt64, Inodes: stat.Ffree}
 	if c.BytesKnown {
 		c.Bytes = saturatedProduct(stat.Bavail, uint64(unit))
+		if stat.Blocks > 0 && stat.Blocks <= math.MaxInt64 {
+			c.TotalBytes = saturatedProduct(stat.Blocks, uint64(unit))
+		}
 	}
 	return c
 }

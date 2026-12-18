@@ -1,6 +1,6 @@
 --- a/tools/idevicebackup2.c
 +++ b/tools/idevicebackup2.c
-@@ -72,6 +72,59 @@
+@@ -72,6 +72,66 @@
  #define CODE_ERROR_LOCAL 0x06
  #define CODE_ERROR_REMOTE 0x0b
  #define CODE_FILE_DATA 0x0c
@@ -10,6 +10,7 @@
 + * Only successful protocol reads/writes advance the counter. A timeout or a
 + * progress repaint is not activity. Called exclusively from the main thread. */
 +static int iosbk_activity_enabled = 0;
++static uint64_t iosbk_rx, iosbk_tx, iosbk_messages;
 +static uint64_t iosbk_activity_sequence = 0;
 +static const char *iosbk_activity_phase = "preparing";
 +static const char *iosbk_activity_emitted_phase = NULL;
@@ -21,15 +22,21 @@
 +	struct timespec ts;
 +	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return;
 +	iosbk_activity_sequence += bytes;
++	if (!strcmp(phase, "receiving")) iosbk_rx += bytes;
++	if (!strcmp(phase, "sending")) iosbk_tx += bytes;
++	if (!strcmp(phase, "waiting_device")) iosbk_messages += bytes;
 +	iosbk_activity_phase = phase;
 +	int changed = !iosbk_activity_emitted_phase || strcmp(phase, iosbk_activity_emitted_phase);
 +	if (force || changed || (bytes && ts.tv_sec != iosbk_activity_emitted_second)) {
-+		fprintf(stderr, "IOSBK_ACTIVITY %llu %s\n", (unsigned long long)iosbk_activity_sequence, phase);
++		fprintf(stderr, "IOSBK_ACTIVITY %llu %s %llu %llu %llu\n", (unsigned long long)iosbk_activity_sequence, phase,
++			(unsigned long long)iosbk_rx, (unsigned long long)iosbk_tx, (unsigned long long)iosbk_messages);
 +		fflush(stderr);
 +		iosbk_activity_emitted_second = ts.tv_sec;
 +		iosbk_activity_emitted_phase = phase;
 +	}
 +}
++
++static void iosbk_final_activity(void) { iosbk_activity(iosbk_activity_phase, 0, 1); }
 +
 +static mobilebackup2_error_t iosbk_send_raw(mobilebackup2_client_t client, const char *data, uint32_t length, uint32_t *sent)
 +{
@@ -60,7 +67,7 @@
  
  static int verbose = 1;
  static int quit_flag = 0;
-@@ -998,7 +1051,7 @@
+@@ -998,7 +1058,7 @@
  
  	/* send path length */
  	nlen = htobe32(pathlen);
@@ -69,7 +76,7 @@
  	if (err != MOBILEBACKUP2_E_SUCCESS) {
  		goto leave_proto_err;
  	}
-@@ -1008,7 +1061,7 @@
+@@ -1008,7 +1068,7 @@
  	}
  
  	/* send path */
@@ -78,7 +85,7 @@
  	if (err != MOBILEBACKUP2_E_SUCCESS) {
  		goto leave_proto_err;
  	}
-@@ -1055,7 +1108,7 @@
+@@ -1055,7 +1115,7 @@
  		nlen = htobe32(length+1);
  		memcpy(buf, &nlen, sizeof(nlen));
  		buf[4] = CODE_FILE_DATA;
@@ -87,7 +94,7 @@
  		if (err != MOBILEBACKUP2_E_SUCCESS) {
  			goto leave_proto_err;
  		}
-@@ -1070,7 +1123,7 @@
+@@ -1070,7 +1130,7 @@
  			errcode = errno;
  			goto leave;
  		}
@@ -96,7 +103,7 @@
  		if (err != MOBILEBACKUP2_E_SUCCESS) {
  			goto leave_proto_err;
  		}
-@@ -1092,7 +1145,7 @@
+@@ -1092,7 +1152,7 @@
  		nlen = htobe32(nlen);
  		memcpy(buf, &nlen, 4);
  		buf[4] = CODE_SUCCESS;
@@ -105,7 +112,7 @@
  	} else {
  		if (!*errplist) {
  			*errplist = plist_new_dict();
-@@ -1107,7 +1160,7 @@
+@@ -1107,7 +1167,7 @@
  		slen = 5;
  		memcpy(buf+slen, errdesc, length);
  		slen += length;
@@ -114,7 +121,7 @@
  		if (err != MOBILEBACKUP2_E_SUCCESS) {
  			progress_printf("could not send message\n");
  		}
-@@ -1158,7 +1211,7 @@
+@@ -1158,7 +1218,7 @@
  
  	/* send terminating 0 dword */
  	uint32_t zero = 0;
@@ -123,7 +130,7 @@
  
  	if (!errplist) {
  		plist_t emptydict = plist_new_dict();
-@@ -1178,7 +1231,7 @@
+@@ -1178,7 +1238,7 @@
  	do {
  		nlen = 0;
  		rlen = 0;
@@ -132,7 +139,7 @@
  		nlen = be32toh(nlen);
  
  		if ((nlen == 0) && (rlen == 4)) {
-@@ -1203,7 +1256,7 @@
+@@ -1203,7 +1263,7 @@
  		*filename = (char*)malloc(nlen+1);
  
  		rlen = 0;
@@ -141,7 +148,7 @@
  		if (rlen != nlen) {
  			progress_printf("ERROR: %s: could not read filename\n", __func__);
  			return 0;
-@@ -1284,7 +1337,7 @@
+@@ -1284,7 +1344,7 @@
  
  		r = 0;
  		nlen = 0;
@@ -150,7 +157,7 @@
  		if (r != 4) {
  			progress_printf("ERROR: %s: could not receive code length!\n", __func__);
  			break;
-@@ -1294,7 +1347,7 @@
+@@ -1294,7 +1354,7 @@
  		last_code = code;
  		code = 0;
  
@@ -159,7 +166,7 @@
  		if (r != 1) {
  			progress_printf("ERROR: %s: could not receive code!\n", __func__);
  			break;
-@@ -1317,7 +1370,7 @@
+@@ -1317,7 +1377,7 @@
  				} else {
  					rlen = sizeof(buf);
  				}
@@ -168,7 +175,7 @@
  				if ((int)r <= 0) {
  					break;
  				}
-@@ -1333,11 +1386,11 @@
+@@ -1333,11 +1393,11 @@
  			if (quit_flag)
  				break;
  			nlen = 0;
@@ -182,7 +189,7 @@
  			} else {
  				break;
  			}
-@@ -1359,7 +1412,7 @@
+@@ -1359,7 +1419,7 @@
  		if (code == CODE_ERROR_REMOTE) {
  			/* error message */
  			char *msg = (char*)malloc(nlen);
@@ -191,7 +198,7 @@
  			msg[r] = 0;
  			/* If sent using CODE_FILE_DATA, end marker will be CODE_ERROR_REMOTE which is not an error! */
  			if (last_code != CODE_FILE_DATA) {
-@@ -1376,7 +1429,7 @@
+@@ -1376,7 +1436,7 @@
  	if ((int)nlen-1 > 0) {
  		progress_printf("Discarding current data hunk.\n");
  		fname = (char*)malloc(nlen-1);
@@ -200,17 +207,18 @@
  		free(fname);
  		remove_file(bname);
  	}
-@@ -1690,6 +1743,9 @@
+@@ -1690,6 +1750,10 @@
  
  int main(int argc, char *argv[])
  {
 +	const char *activity_env = getenv("IOSBK_BACKUP_ACTIVITY");
 +	iosbk_activity_enabled = activity_env && !strcmp(activity_env, "1");
++	if (iosbk_activity_enabled) atexit(iosbk_final_activity);
 +	iosbk_activity("preparing", 0, 1);
  	idevice_error_t ret = IDEVICE_E_UNKNOWN_ERROR;
  	lockdownd_error_t ldret = LOCKDOWN_E_UNKNOWN_ERROR;
  	int i = 0;
-@@ -2274,6 +2330,7 @@
+@@ -2274,6 +2338,7 @@
  						usleep(100000);
  					}
  					if (passcode_requested) {
@@ -218,7 +226,7 @@
  						printf("*** Waiting for passcode to be entered on the device ***\n");
  					}
  				}
-@@ -2504,7 +2561,7 @@
+@@ -2504,7 +2569,7 @@
  			do {
  				free(dlmsg);
  				dlmsg = NULL;

@@ -56,3 +56,34 @@ func TestBackupHistoryPolicyPreviewAndApply(t *testing.T) {
 		t.Fatal("reenable reused epoch")
 	}
 }
+
+func TestCalendarRetentionPreviewAndApply(t *testing.T) {
+	a := historyTestApp(t)
+	a.configs["CONTROL"].History = backupstore.Policy{Enabled: true, Count: 1, Days: 1, Weeks: 1, Months: 1}
+	historyCommand(t, a, "finished", "data", 0, nil)
+	for i := 0; i < 3; i++ {
+		if err := a.PerformBackup("CONTROL"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(historyPoints(t, a)) != 3 {
+		t.Fatal("same-day backups were not protected")
+	}
+	p := backupstore.Policy{Enabled: true, Count: 1}
+	// Wait for background readers to release the history points before preview.
+	m := a.backupIndexManager()
+	m.workers.Wait()
+	preview, err := a.previewHistoryPolicy(t.Context(), "CONTROL", p)
+	if err != nil || preview.Partial || preview.CandidateBytes == 0 {
+		t.Fatal(preview, err)
+	}
+	if err := a.applyHistoryPolicy(t.Context(), "CONTROL", p, nil); !errors.Is(err, backupstore.ErrConflict) {
+		t.Fatal("calendar shrink accepted without preview", err)
+	}
+	if err := a.applyHistoryPolicy(t.Context(), "CONTROL", p, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if len(historyPoints(t, a)) != 1 {
+		t.Fatal("cleanup did not match preview")
+	}
+}

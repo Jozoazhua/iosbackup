@@ -12,7 +12,7 @@ func StorageCapacity(path string) (Capacity, error) {
 	if err := syscall.Statfs(path, &stat); err != nil {
 		return Capacity{}, err
 	}
-	return Capacity{Bytes: saturatedProduct(stat.Bavail, uint64(stat.Bsize)), BytesKnown: stat.Bsize > 0, Inodes: stat.Ffree, InodesKnown: stat.Files > 0}, nil
+	return Capacity{TotalBytes: saturatedProduct(stat.Blocks, uint64(stat.Bsize)), Bytes: saturatedProduct(stat.Bavail, uint64(stat.Bsize)), BytesKnown: stat.Bsize > 0, Inodes: stat.Ffree, InodesKnown: stat.Files > 0}, nil
 }
 func fileIdentity(info os.FileInfo) string {
 	s, ok := info.Sys().(*syscall.Stat_t)

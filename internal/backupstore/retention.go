@@ -18,7 +18,7 @@ type RetentionPlan struct {
 	Retain   map[string]string `json:"retain"`
 }
 
-// PlanRetention 按完成时间选取最近 N 份普通正常备份，不受日历日期影响。
+// PlanRetention 合并最近 N 份、最近若干天、每周和每月最新的一份。周从部署时区的周一开始。
 func PlanRetention(c Catalog, r RetentionRequest, leases map[string]int) (RetentionPlan, error) {
 	plan := RetentionPlan{Revision: c.Revision, Delete: []string{}, Retain: map[string]string{}}
 	policy, err := r.Policy.Normalize()
@@ -48,12 +48,31 @@ func PlanRetention(c Catalog, r RetentionRequest, leases map[string]int) (Retent
 		}
 	}
 	sort.Slice(normal, func(i, j int) bool { return pointAfter(normal[i], normal[j]) })
-	newest := map[string]bool{}
+	keep := make(map[string]string)
+	today := r.Now
+	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
+	firstDay := start.AddDate(0, 0, 1-policy.Days)
+	firstWeek := start.AddDate(0, 0, -(int(start.Weekday())+6)%7-7*(policy.Weeks-1))
+	firstMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location()).AddDate(0, 1-policy.Months, 0)
+	weeks, months := map[string]bool{}, map[string]bool{}
 	for i, p := range normal {
-		if i >= policy.Count {
-			break
+		at := p.CompletedAt.In(today.Location())
+		if p.CompletionUnknown {
+			at = p.CommittedAt.In(today.Location())
 		}
-		newest[p.ID] = true
+		week := at.AddDate(0, 0, -(int(at.Weekday())+6)%7).Format(time.DateOnly)
+		month := at.Format("2006-01")
+		switch {
+		case i < policy.Count:
+			keep[p.ID] = "recent"
+		case policy.Days > 0 && !at.Before(firstDay):
+			keep[p.ID] = "daily"
+		case policy.Weeks > 0 && !at.Before(firstWeek) && !weeks[week]:
+			keep[p.ID] = "weekly"
+		case policy.Months > 0 && !at.Before(firstMonth) && !months[month]:
+			keep[p.ID] = "monthly"
+		}
+		weeks[week], months[month] = true, true
 	}
 	baselines := map[string]bool{}
 	for _, id := range c.Baselines {
@@ -81,9 +100,7 @@ func PlanRetention(c Catalog, r RetentionRequest, leases map[string]int) (Retent
 				reason = "latest_pending"
 			}
 		case p.State == "normal":
-			if newest[id] {
-				reason = "recent"
-			}
+			reason = keep[id]
 
 		default:
 			return plan, ErrInvalid

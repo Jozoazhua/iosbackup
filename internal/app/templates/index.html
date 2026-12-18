@@ -222,6 +222,7 @@
 <script src="/static/ui-messages.js?v={{.Version}}"></script>
 <script src="/static/api-messages.js?v={{.Version}}"></script>
 <script src="/static/backup-progress.js?v={{.Version}}"></script>
+<script src="/static/backup-insights.js?v={{.Version}}"></script>
 <script src="/static/backup-jobs.js?v={{.Version}}"></script>
 <script src="/static/phone-info.js?v={{.Version}}"></script>
 <script src="/static/backup-console.js?v={{.Version}}"></script>
@@ -558,6 +559,7 @@
             </div>
             <section id="historyPanel-{{$d.UDID}}" class="history-panel" data-i18n-aria="history.title" aria-label="{{t $.Locale "history.title"}}">
               <p id="historyError-{{$d.UDID}}" class="history-warning hidden" role="alert"></p><p id="historyWarning-{{$d.UDID}}" class="history-warning hidden" role="status"></p>
+              <details id="insights-{{$d.UDID}}" class="backup-insights"><summary data-i18n="insights.title">{{t $.Locale "insights.title"}}</summary><div></div></details>
               <div id="historyLayout-{{$d.UDID}}" class="history-layout"><div class="history-list-column"><div id="historyList-{{$d.UDID}}" class="history-list"></div><button id="historyMore-{{$d.UDID}}" type="button" class="history-button hidden" data-history-action="more" data-i18n="history.more">{{t $.Locale "history.more"}}</button></div><section id="historyDetail-{{$d.UDID}}" class="history-detail hidden"></section></div>
             </section>
 
@@ -575,7 +577,7 @@
               </div>
               <div id="jobWarning-{{$d.UDID}}" class="jobs-warning hidden" role="status"></div>
               <div id="jobDetails-{{$d.UDID}}" class="hidden console-layer-body">
-                <div class="jobs-summary"><p id="jobDevice-{{$d.UDID}}"></p><strong id="jobResult-{{$d.UDID}}"></strong><p id="jobMode-{{$d.UDID}}"></p><p id="jobSource-{{$d.UDID}}"></p><p id="jobActivity-{{$d.UDID}}"></p><p id="jobDetailWarning-{{$d.UDID}}" class="jobs-warning hidden" role="status"></p><div id="jobOutcomes-{{$d.UDID}}" class="console-outcomes"></div><p id="jobCheck-{{$d.UDID}}" style="white-space:pre-wrap"></p></div>
+                <div class="jobs-summary"><p id="jobDevice-{{$d.UDID}}"></p><strong id="jobResult-{{$d.UDID}}"></strong><p id="jobMode-{{$d.UDID}}"></p><p id="jobSource-{{$d.UDID}}"></p><p id="jobActivity-{{$d.UDID}}"></p><p id="jobDetailWarning-{{$d.UDID}}" class="jobs-warning hidden" role="status"></p><div id="jobOutcomes-{{$d.UDID}}" class="console-outcomes"></div><div class="insight-report" id="jobPerformance-{{$d.UDID}}"></div><p id="jobCheck-{{$d.UDID}}" style="white-space:pre-wrap"></p></div>
                 <div id="jobPoint-{{$d.UDID}}" class="console-job-point"></div><div class="jobs-toolbar"><p class="jobs-note" data-i18n="jobs.viewLimit">{{t $.Locale "jobs.viewLimit"}}</p><div><button class="jobs-button" data-job-action="copy" data-udid="{{$d.UDID}}" data-i18n="jobs.copy">{{t $.Locale "jobs.copy"}}</button> <a id="jobExport-{{$d.UDID}}" class="jobs-button" href="#" download data-i18n="jobs.export">{{t $.Locale "jobs.export"}}</a></div></div>
                 <pre id="jobEvents-{{$d.UDID}}" class="jobs-events" tabindex="0" data-i18n-aria="jobs.events" aria-label="{{t $.Locale "jobs.events"}}"></pre>
               </div>
@@ -704,7 +706,7 @@
 
 </div>
 <template id="archivedJobTemplate"><section class="hidden" style="display:none"><div id="jobList-archived"></div><p id="jobEmpty-archived"></p><p id="jobWarning-archived"></p>              <div id="jobDetails-archived" class="hidden console-layer-body">
-                <div class="jobs-summary"><p id="jobDevice-archived"></p><strong id="jobResult-archived"></strong><p id="jobMode-archived"></p><p id="jobSource-archived"></p><p id="jobActivity-archived"></p><p id="jobDetailWarning-archived" class="jobs-warning hidden" role="status"></p><div id="jobOutcomes-archived" class="console-outcomes"></div><p id="jobCheck-archived" style="white-space:pre-wrap"></p></div>
+                <div class="jobs-summary"><p id="jobDevice-archived"></p><strong id="jobResult-archived"></strong><p id="jobMode-archived"></p><p id="jobSource-archived"></p><p id="jobActivity-archived"></p><p id="jobDetailWarning-archived" class="jobs-warning hidden" role="status"></p><div id="jobOutcomes-archived" class="console-outcomes"></div><div class="insight-report" id="jobPerformance-archived"></div><p id="jobCheck-archived" style="white-space:pre-wrap"></p></div>
                 <div id="jobPoint-archived" class="console-job-point"></div><div class="jobs-toolbar"><p class="jobs-note" data-i18n="jobs.viewLimit">{{t $.Locale "jobs.viewLimit"}}</p><div><button class="jobs-button" data-job-action="copy" data-udid="archived" data-i18n="jobs.copy">{{t $.Locale "jobs.copy"}}</button> <a id="jobExport-archived" class="jobs-button" href="#" download data-i18n="jobs.export">{{t $.Locale "jobs.export"}}</a></div></div>
                 <pre id="jobEvents-archived" class="jobs-events" tabindex="0" data-i18n-aria="jobs.events" aria-label="{{t $.Locale "jobs.events"}}"></pre>
               </div>

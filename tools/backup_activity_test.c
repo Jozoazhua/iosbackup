@@ -42,7 +42,7 @@ int main(void)
     size_t length=fread(output,1,sizeof(output)-1,capture);
     assert(length>0);
     /* Waiting for a response is still authorization until a real response. */
-    assert(strstr(output,"IOSBK_ACTIVITY 0 waiting_authorization\n"));
+    assert(strstr(output,"IOSBK_ACTIVITY 0 waiting_authorization 0 0 0\n"));
     if (strstr(output,"waiting_device")) {
         puts("FAIL: receive timeout incorrectly left authorization phase");
         fflush(stdout);
@@ -61,8 +61,8 @@ int main(void)
     memset(output,0,sizeof(output));
     length=fread(output,1,sizeof(output)-1,capture);
     assert(length>0);
-    assert(strstr(output,"IOSBK_ACTIVITY 1 waiting_device\n"));
-    assert(strstr(output,"IOSBK_ACTIVITY 9 waiting_device\n"));
+    assert(strstr(output,"IOSBK_ACTIVITY 1 waiting_device 0 0 1\n"));
+    assert(strstr(output,"IOSBK_ACTIVITY 9 waiting_device 5 3 1\n"));
     assert(dup2(saved,STDERR_FILENO)>=0);
     close(saved);fclose(capture);
     puts("backup activity: authorization timeout, successful message, byte counters passed");

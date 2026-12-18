@@ -9,6 +9,7 @@ import (
 const backupJobPointLinkVersion = 1
 
 type backupJobSummary struct {
+	Performance          *backupPerformance `json:"performance,omitempty"`
 	PointLinkVersion     int                `json:"point_link_version,omitempty"`
 	HistoryPhase         string             `json:"history_phase,omitempty"`
 	HistoryCommitted     bool               `json:"history_committed"`

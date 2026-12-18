@@ -67,6 +67,9 @@ func (m *backupStorage) load(ctx context.Context) error {
 	}
 	dirty := false
 	for udid, st := range locations.Devices {
+		if _, err := st.policy().Normalize(); err != nil {
+			return err
+		}
 		if !udidPattern.MatchString(udid) || !backupstore.ValidID(st.EpochID) || !ids[st.StoreID] || st.Count < 1 || st.Count > 365 || !filepath.IsAbs(st.Root) || filepath.Clean(st.Root) != st.Root {
 			return backupstore.ErrInvalid
 		}

@@ -15,7 +15,7 @@ function fixture(locale='en'){
  const cb=node();cb.id='currentBackup-A';cb.appendChild(node('button'));
  let data={policy:{enabled:false,count:2},points:[],unavailable_stores:[],total:0,can_edit_policy:true,bytes_known:false,logical_bytes:10,storage:{state:'unavailable'},current_source:{kind:'missing',available:false}},poll;const responses=new Map();
  app.window.setTimeout=fn=>{poll=fn;return 1};app.window.clearTimeout=()=>{};app.window.formatBackupBytes=x=>x+' B';app.window.fetch=async()=>({ok:true,json:async()=>({jobs:[]})});app.window.csrfFetch=async url=>({ok:true,json:async()=>responses.get(url)||data});
- Object.assign(app.context,{AbortController,console});for(const file of ['backup-checks.js','backup-console.js','backup-history.js'])vm.runInContext(fs.readFileSync(path.join(root,'static',file),'utf8'),app.context);
+ Object.assign(app.context,{AbortController,console});for(const file of ['backup-checks.js','backup-console.js','backup-insights.js','backup-history.js'])vm.runInContext(fs.readFileSync(path.join(root,'static',file),'utf8'),app.context);
  function flatten(n){return [n,...n.children.flatMap(flatten)]}
  return {...app,get,flatten,listeners,responses,setData:d=>data={...data,...d},async poll(){await poll()},async act(action){const button=flatten(get('historyDetail-A')).find(n=>n.dataset.historyAction===action);assert.ok(button);listeners.click({target:{closest:()=>button}});await new Promise(setImmediate)},async open(){app.window.IOSBKHistory.section('A','backups');await app.window.IOSBKHistory.refresh()},async refresh(){await app.window.IOSBKHistory.refresh()},async select(id){app.window.IOSBKConsole.pointDrawer=()=>{};await app.window.IOSBKHistory.navigate('A',id)}};
 }
@@ -26,7 +26,11 @@ for(const locale of ['en','zh-CN'])test('retention settings use saved count, dis
  f.get('historyEnabled-A').checked=true;f.listeners.input({target:{dataset:{historyField:'enabled'}}});assert.equal(f.get('historyCount-A').disabled,false);
  f.get('historyCount-A').value='0';f.listeners.input({target:{dataset:{historyField:'count'}}});assert.equal(f.get('historyPolicySave-A').disabled,true);
  f.window.IOSBKHistory.discard('A');assert.equal(String(f.get('historyCount-A').value),'2');assert.equal(f.get('historyCount-A').disabled,true);
- f.setData({policy:{enabled:true,count:7}});await f.refresh();assert.equal(String(f.get('historyCount-A').value),'7','explicit saved count survives default initialization');
+ f.setData({policy:{enabled:true,count:7,days:14,weeks:4,months:6}});await f.refresh();assert.equal(String(f.get('historyCount-A').value),'7','explicit saved count survives default initialization');
+ for (const [key,value] of Object.entries({days:14,weeks:4,months:6}))assert.equal(Number(f.get('historyWindow-'+key+'-A').value),value);
+ const field=f.get('historyWindow-weeks-A');field.value='53';f.listeners.input({target:field});assert.equal(f.get('historyPolicySave-A').disabled,true);
+ await f.refresh(); assert.equal(Number(field.value),53);
+ f.window.IOSBKHistory.discard('A');assert.equal(Number(field.value),4);
 });
 for(const locale of ['en','zh-CN'])test('backup details prioritize completed checks, preserve exceptions and collapse evidence '+locale,async()=>{
  const f=fixture(locale),quick={state:'passed',scope:'quick',metadata_complete:true,checked_at:'2026-11-02T15:26:00Z'},review={state:'passed',scope:'manifest',metadata_complete:true,manifest_complete:true,records_checked:145905,objects_checked:120602,missing_objects:0,checked_at:'2026-11-02T15:31:00Z'};
@@ -152,4 +156,34 @@ for(const locale of ['en','zh-CN'])test('empty and current-only total size state
  f.setData({policy:{enabled:false,count:2}});
  await f.refresh();
  assert.ok(listText().includes(catalogs[locale]['history.off']));
+});
+
+for(const locale of ['en','zh-CN'])test('performance, space and compatible history comparison '+locale,async()=>{
+ const f=fixture(locale),root=f.document.createElement('details'),body=f.document.createElement('div');
+ root.id='insights-A';root.lastElementChild=body;root.open=true;
+ const p={state:'normal',encryption:'unencrypted',generation_id:'g',completed_at:'2026-12-17T15:26:00Z',check:{state:'passed'},bytes:100,bytes_known:true};
+ const points=[{...p,id:'new'},{...p,id:'pending',state:'pending'},{...p,id:'other',generation_id:'old'},{...p,id:'old'}];
+ f.setData({points,total:4,policy:{enabled:true,count:2},storage:{state:'available',available_bytes:5,total_bytes:100},current_source:{kind:'point',point_id:'new',available:true}});
+ const job={started_at:p.completed_at,source:'manual',state:'succeeded',requested_mode:'auto',observed_mode:'incremental',performance:{
+  total_ms:11000,device_ms:10000,prepare_ms:1000,metered:true,bucket_seconds:10,samples:[500],received:500,sent:5,messages:3,connection:'USB',effective:'auto',encryption:'unencrypted',copied_bytes:100,peak_10s_bytes:500}};
+ f.responses.set('/api/backup-history/A/performance',[job]);
+ f.responses.set('/api/backup-history/A/diff',{before:1,after:2,changed:1,files:[{domain:'D',path:'<private>',kind:'changed',before:1,after:2}],categories:{},apps:{}});
+ const flush=()=>new Promise(setImmediate),text=()=>f.flatten(body).map(c=>c.textContent);
+ await f.open();await flush();
+ assert.ok(text().includes('50 B/s')); assert.ok(text().includes('500 B'));
+ const nav=body.children[0];
+ await nav.children[1].onclick();assert.ok(text().includes(catalogs[locale]['insights.low']));
+ await nav.children[2].onclick();await flush();
+ const selects=f.flatten(body).filter(c=>c.tagName==='SELECT');
+ assert.equal(selects[0].value,'old');assert.equal(selects[1].value,'new');
+ assert.ok(text().includes('D/<private>'));
+ f.window.csrfFetch=async(url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Object.assign(new Error(),{name:'AbortError'}))));
+ const action=key=>f.flatten(body).find(c=>c.tagName==='BUTTON'&&c.textContent===catalogs[locale][key]);
+ const pending=action('insights.compare').onclick();
+ assert.equal(selects[0].disabled,true);
+ action('history.cancel').onclick();await pending;
+ assert.ok(text().includes(catalogs[locale]['insights.cancelled']));
+ assert.equal(selects[0].disabled,false);
+ assert.equal(f.window.IOSBKInsights.delta({before:1,after:5,partial:true}),'—');
+ f.window.IOSBKInsights.close('A');assert.equal(body.children.length,0);
 });

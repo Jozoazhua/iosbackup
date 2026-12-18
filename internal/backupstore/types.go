@@ -21,6 +21,9 @@ var (
 )
 
 type Policy struct {
+	Days    int  `json:"days,omitempty"`
+	Weeks   int  `json:"weeks,omitempty"`
+	Months  int  `json:"months,omitempty"`
 	Enabled bool `json:"enabled"`
 	Count   int  `json:"count"`
 }
@@ -29,7 +32,7 @@ func (p Policy) Normalize() (Policy, error) {
 	if p.Count == 0 {
 		p.Count = 2
 	}
-	if p.Count < 1 || p.Count > 365 {
+	if p.Count < 1 || p.Count > 365 || p.Days < 0 || p.Days > 365 || p.Weeks < 0 || p.Weeks > 52 || p.Months < 0 || p.Months > 120 {
 		return p, ErrInvalid
 	}
 	return p, nil

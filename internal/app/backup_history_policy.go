@@ -5,17 +5,21 @@ import (
 	"iosbackup/internal/backupstore"
 	"path/filepath"
 	"slices"
+	"time"
 )
 
 // This is the backend contract for the T11 policy API. The browser never supplies
 // filesystem paths or a deletion list; it confirms a server-computed preview.
 type historyPolicyPreview struct {
-	Previous     backupstore.Policy                   `json:"previous"`
-	EpochID      string                               `json:"epoch_id"`
-	Root         string                               `json:"-"`
-	GenerationID string                               `json:"generation_id"`
-	Policy       backupstore.Policy                   `json:"policy"`
-	Stores       map[string]backupstore.RetentionPlan `json:"stores"`
+	asOf           time.Time
+	CandidateBytes int64                                `json:"candidate_bytes"`
+	Partial        bool                                 `json:"partial"`
+	Previous       backupstore.Policy                   `json:"previous"`
+	EpochID        string                               `json:"epoch_id"`
+	Root           string                               `json:"-"`
+	GenerationID   string                               `json:"generation_id"`
+	Policy         backupstore.Policy                   `json:"policy"`
+	Stores         map[string]backupstore.RetentionPlan `json:"stores"`
 }
 
 func (app *application) previewHistoryPolicy(ctx context.Context, udid string, policy backupstore.Policy) (historyPolicyPreview, error) {
@@ -45,7 +49,7 @@ func (app *application) previewHistoryPolicy(ctx context.Context, udid string, p
 		return historyPolicyPreview{}, errDeviceBusy
 	}
 	previous, _ := cfg.History.Normalize()
-	preview := historyPolicyPreview{Previous: previous, EpochID: st.EpochID, Root: cfg.BackupDirectory, Policy: policy, Stores: map[string]backupstore.RetentionPlan{}}
+	preview := historyPolicyPreview{asOf: app.nowTime(), Previous: previous, EpochID: st.EpochID, Root: cfg.BackupDirectory, Policy: policy, Stores: map[string]backupstore.RetentionPlan{}}
 	if st.EpochID == "" {
 		if policy.Enabled {
 			stores, err := m.deviceStores(udid)
@@ -79,7 +83,7 @@ func (app *application) previewHistoryPolicy(ctx context.Context, udid string, p
 		// Disabling preserves every point; re-enabling leaves old manual points alone.
 		effective := policy
 		effective.Enabled = policy.Enabled && st.Phase == "active"
-		plan, err := s.PlanGC(backupstore.RetentionRequest{Policy: effective, EpochID: st.EpochID, GenerationID: generations.Current, Now: app.nowTime()})
+		plan, err := s.PlanGC(backupstore.RetentionRequest{Policy: effective, EpochID: st.EpochID, GenerationID: generations.Current, Now: preview.asOf})
 		if err != nil {
 			return preview, err
 		}
@@ -89,6 +93,17 @@ func (app *application) previewHistoryPolicy(ctx context.Context, udid string, p
 		}
 		if c.Revision != plan.Revision {
 			return preview, backupstore.ErrConflict
+		}
+		for _, id := range plan.Delete {
+			point := c.Points[id]
+			if !point.BytesKnown {
+				preview.Partial = true
+				continue
+			}
+			preview.CandidateBytes, err = checkedBackupIndexSize(preview.CandidateBytes, point.Bytes)
+			if err != nil {
+				return preview, err
+			}
 		}
 		preview.Stores[c.StoreID] = plan
 	}
@@ -199,7 +214,7 @@ func (app *application) prepareHistoryPolicyChange(ctx context.Context, udid str
 		if err != nil {
 			return nil, err
 		}
-		if policy.Enabled && st.Phase == "active" && policy.Count < st.Count && confirmed == nil {
+		if policy.Enabled && st.Phase == "active" && st.reducesRetention(policy) && confirmed == nil {
 			return nil, backupstore.ErrConflict
 		}
 	}
@@ -213,6 +228,9 @@ func (app *application) prepareHistoryPolicyChange(ctx context.Context, udid str
 	app.configs[udid] = cfg
 	app.mu.Unlock()
 	job := &backupJob{udid: udid, id: newBackupSessionID(), config: cloneBackupConfig(cfg), ctx: ctx, request: backupRequest{Mode: "auto"}, historyPolicyOnly: true}
+	if confirmed != nil {
+		job.policyAsOf = confirmed.asOf
+	}
 	return &historyPolicyWork{job: job, root: root, release: release}, nil
 }
 

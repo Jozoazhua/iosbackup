@@ -20,6 +20,9 @@ const historyIOTimeout = 6 * time.Hour
 var errHistoryImport = errors.New("importing existing backup")
 
 type historyDeviceState struct {
+	Days                int                    `json:"days,omitempty"`
+	Weeks               int                    `json:"weeks,omitempty"`
+	Months              int                    `json:"months,omitempty"`
 	PointDeletion       *historyPointDeletion  `json:"point_deletion,omitempty"`
 	RetiredStore        string                 `json:"retired_store,omitempty"`
 	RetiredWork         string                 `json:"retired_work,omitempty"`
@@ -42,6 +45,15 @@ type historyDeviceState struct {
 	LegacyState         string                 `json:"legacy_state,omitempty"`
 	LegacyBytes         int64                  `json:"legacy_bytes,omitempty"`
 }
+
+func (st historyDeviceState) policy() backupstore.Policy {
+	return backupstore.Policy{Enabled: st.Phase == "active", Count: st.Count, Days: st.Days, Weeks: st.Weeks, Months: st.Months}
+}
+
+func (st historyDeviceState) reducesRetention(p backupstore.Policy) bool {
+	return p.Count < st.Count || p.Days < st.Days || p.Weeks < st.Weeks || p.Months < st.Months
+}
+
 type backupHistoryRun struct {
 	forceFull  bool
 	state      historyDeviceState
@@ -284,7 +296,7 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 		}
 		return &backupHistoryRun{state: st, store: store, work: work, forceFull: st.CurrentDeleted}, nil
 	}
-	if st.Phase != "disabled" && st.EpochID != "" && policy.Count < st.Count && !job.config.HistoryPolicyPending {
+	if st.Phase != "disabled" && st.EpochID != "" && st.reducesRetention(policy) && !job.config.HistoryPolicyPending {
 		return nil, backupstore.ErrConflict
 	}
 	if st.Phase == "disabling" {
@@ -309,6 +321,7 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 		st.MigrationDone = false
 	}
 	st.StoreID, st.Root, st.Count = id, root, policy.Count
+	st.Days, st.Weeks, st.Months = policy.Days, policy.Weeks, policy.Months
 	if err = m.saveDevice(job.udid, st); err != nil {
 		return nil, err
 	}
@@ -336,7 +349,7 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 	}
 	if job.historyPolicyOnly {
 		job.historyCleanup = "running"
-		deferred, err := app.collectBackupHistoryResult(ctx, job.udid, st, gen)
+		deferred, err := app.collectBackupHistoryResult(ctx, job.udid, st, gen, job.policyAsOf)
 		if err != nil {
 			job.historyCleanup = "failed"
 			return nil, err
@@ -348,8 +361,11 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 		return &backupHistoryRun{state: st, store: store, generation: gen, active: true}, nil
 	}
 	// Only already-eligible points may be collected before allocating a work copy.
-	if err = app.collectBackupHistory(ctx, job.udid, st, gen); err != nil {
-		return nil, err
+	// Calendar windows can expire overnight. Wait for a successful replacement.
+	if st.Days == 0 && st.Weeks == 0 && st.Months == 0 {
+		if err = app.collectBackupHistory(ctx, job.udid, st, gen); err != nil {
+			return nil, err
+		}
 	}
 	baseline, sourceStore := "", ""
 	if !st.CurrentDeleted && job.request.Mode != "full" && st.LatestPoint != "" {
@@ -404,11 +420,14 @@ func (limit plistReadLimit) historyBaselineMetadata(ctx context.Context, store *
 	return true
 }
 func (app *application) collectBackupHistory(ctx context.Context, udid string, st historyDeviceState, gen backupstore.Generation) error {
-	_, err := app.collectBackupHistoryResult(ctx, udid, st, gen)
+	_, err := app.collectBackupHistoryResult(ctx, udid, st, gen, app.nowTime())
 	return err
 }
 
-func (app *application) collectBackupHistoryResult(ctx context.Context, udid string, st historyDeviceState, gen backupstore.Generation) (bool, error) {
+func (app *application) collectBackupHistoryResult(ctx context.Context, udid string, st historyDeviceState, gen backupstore.Generation, asOf time.Time) (bool, error) {
+	if asOf.IsZero() {
+		asOf = app.nowTime()
+	}
 	deferred := false
 	stores, err := app.backupStorage.deviceStores(udid)
 	if err != nil {
@@ -418,7 +437,7 @@ func (app *application) collectBackupHistoryResult(ctx context.Context, udid str
 		if err = ctx.Err(); err != nil {
 			return deferred, err
 		}
-		req := backupstore.RetentionRequest{Policy: backupstore.Policy{Enabled: st.Phase == "active", Count: st.Count}, EpochID: st.EpochID, GenerationID: gen.ID, Now: app.nowTime()}
+		req := backupstore.RetentionRequest{Policy: st.policy(), EpochID: st.EpochID, GenerationID: gen.ID, Now: asOf}
 		plan, err := store.PlanGC(req)
 		if err != nil {
 			return deferred, err
@@ -836,12 +855,13 @@ func (app *application) finishBackupHistory(job *backupJob, run *backupHistoryRu
 		// 可靠提交后立即记录点 ID，后续引用保存或清理失败不能抹去已保存的事实。
 		app.setHistoryJobPhase(job, "reference", saved.ID)
 		if saved.State == "normal" {
+			job.diff = diffRequest{From: run.state.LatestPoint, To: saved.ID}
 			run.state.LatestStore, run.state.LatestPoint = saved.StoreID, saved.ID
 			run.state.CurrentDeleted = false
 			run.state.CurrentReset = false
 			err = app.backupStorage.saveDevice(job.udid, run.state)
 		}
-		if err == nil {
+		if err == nil && (saved.State == "normal" || run.state.Days == 0 && run.state.Weeks == 0 && run.state.Months == 0) {
 			app.setHistoryJobPhase(job, "cleanup", saved.ID)
 			err = app.collectBackupHistory(ctx, job.udid, run.state, gen)
 		}

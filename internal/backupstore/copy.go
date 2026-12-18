@@ -31,10 +31,12 @@ type CopyReport struct {
 	Files          int64
 	Bytes          int64
 	AllocatedBytes int64
+	ClonedBytes    int64
 	ClonedFiles    int64
 	Mode           string
 }
 type Capacity struct {
+	TotalBytes  uint64
 	Bytes       uint64
 	Inodes      uint64
 	BytesKnown  bool
@@ -398,6 +400,7 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 		report.AllocatedBytes += allocatedBytes(output)
 		if cloned {
 			report.Bytes += info.Size()
+			report.ClonedBytes += info.Size()
 			report.ClonedFiles++
 		}
 		if report.ClonedFiles == report.Files {

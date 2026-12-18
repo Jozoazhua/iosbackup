@@ -469,7 +469,7 @@ func (s *backupJobStore) load() error {
 			continue
 		}
 		summaryFiles[id] = true
-		data, err := readBoundedJobFile(filepath.Join(s.root, entry.Name()), 8192)
+		data, err := readBoundedJobFile(filepath.Join(s.root, entry.Name()), 16<<10)
 		if err != nil {
 			s.quarantine[id] = true
 			continue

@@ -12,6 +12,9 @@ var errBackupStoppedByUser = errors.New("backup stopped by user")
 
 // backupJob 的可变字段由 app.mu 保护；一次登记同时占用设备、连接与并发容量。
 type backupJob struct {
+	metrics                           *backupMeter
+	diff                              diffRequest
+	policyAsOf                        time.Time
 	historyPolicyOnly                 bool
 	historyCleanup                    string
 	historyState                      string
@@ -164,7 +167,7 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 		sessionID = newBackupSessionID()
 	}
 	ctx, cancel := context.WithCancelCause(app.rootCtx)
-	job := &backupJob{request: request, startedAt: app.nowTime(), id: sessionID, udid: udid, automatic: automatic, ctx: ctx, cancel: cancel, device: d, config: cfg, release: release}
+	job := &backupJob{metrics: newBackupMeter(d), request: request, startedAt: app.nowTime(), id: sessionID, udid: udid, automatic: automatic, ctx: ctx, cancel: cancel, device: d, config: cfg, release: release}
 	if hold := app.backupHoldUnsafe(udid); opts.resumeHold && hold.Held {
 		job.resumeHoldVersion = hold.Version
 	}
@@ -223,6 +226,9 @@ func (app *application) finishBackupJob(job *backupJob, err error) {
 		app.backupJobRecords.finish(job.id, state, code, app.nowTime())
 	}
 	app.afterBackupIndexWrite(manager, lease, success)
+	if success && manager != nil && lease != nil && job.diff.From != "" && job.historyState == "saved" {
+		manager.prefetchDiff(job.udid, lease.epoch, job.diff)
+	}
 	app.broadcastStatus()
 }
 

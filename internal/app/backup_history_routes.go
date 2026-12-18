@@ -188,6 +188,30 @@ func (app *application) handleBackupHistory(w http.ResponseWriter, r *http.Reque
 	}
 	udid := parts[0]
 	if len(parts) == 2 {
+		if parts[1] == "performance" {
+			if r.Method != http.MethodGet {
+				writeError(w, 405, i18n.MethodNotAllowed)
+				return
+			}
+			jobs := []backupJobSummary{}
+			if app.backupJobRecords != nil {
+				for _, job := range app.backupJobRecords.list(udid) {
+					if job.Performance == nil {
+						continue
+					}
+					jobs = append(jobs, job)
+					if len(jobs) == 10 {
+						break
+					}
+				}
+			}
+			writeJSON(w, 200, jobs)
+			return
+		}
+		if parts[1] == "diff" {
+			app.handleBackupDiff(w, r, udid)
+			return
+		}
 		app.handleHistoryPolicy(w, r, udid, parts[1])
 		return
 	}
@@ -235,7 +259,9 @@ func (app *application) handleBackupHistory(w http.ResponseWriter, r *http.Reque
 			}
 			continue
 		}
-		plan, e := s.PlanGC(backupstore.RetentionRequest{Policy: backupstore.Policy{Enabled: policy.Enabled && st.Phase == "active", Count: policy.Count}, EpochID: st.EpochID, GenerationID: generation, Now: app.nowTime()})
+		effective := policy
+		effective.Enabled = policy.Enabled && st.Phase == "active"
+		plan, e := s.PlanGC(backupstore.RetentionRequest{Policy: effective, EpochID: st.EpochID, GenerationID: generation, Now: app.nowTime()})
 		if e != nil {
 			unavailable = append(unavailable, loc.ID)
 			if st.EpochID != "" {

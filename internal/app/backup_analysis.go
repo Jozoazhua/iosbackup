@@ -72,6 +72,10 @@ func (src backupIndexSource) backupObjectSize(root *os.Root, id string) (int64, 
 	return info.Size(), nil
 }
 
+func isBackupAppDomain(domain string) bool {
+	return strings.HasPrefix(domain, "AppDomain-") || strings.HasPrefix(domain, "AppDomainGroup-") || strings.HasPrefix(domain, "AppDomainPlugin-")
+}
+
 func backupCategory(domain, name string, app bool) string {
 	p := strings.ToLower(name)
 	if domain == "HomeDomain" || domain == "MediaDomain" || domain == "WirelessDomain" {
@@ -135,7 +139,7 @@ func (a *backupAnalysisBuilder) add(r backupIndexRecord, size int64) error {
 		a.categories = make(map[string]*backupUsage)
 		a.apps = make(map[string]*backupUsage)
 	}
-	app := strings.HasPrefix(r.Domain, "AppDomain-") || strings.HasPrefix(r.Domain, "AppDomainGroup-") || strings.HasPrefix(r.Domain, "AppDomainPlugin-")
+	app := isBackupAppDomain(r.Domain)
 	a.result.add(size)
 	file := backupLargeFile{analysisLabel(r.Domain, 300), analysisLabel(r.RelativePath, 1024), size}
 	addBackupGroup(a.categories, backupCategory(r.Domain, r.RelativePath, app), file, 10)

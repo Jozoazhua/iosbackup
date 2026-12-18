@@ -112,6 +112,12 @@ func TestEncryptedAnalysis(t *testing.T) {
 			t.Fatal("password exposed")
 		}
 	}
+	// Both decrypted manifests must coexist until their respective streams finish.
+	rows := m.diffRows(t.Context(), src, nil, true)
+	diff, err := mergeBackupDiff(t.Context(), rows, rows, false)
+	if err != nil || diff.Unknown != 1 || diff.Before != 32 || diff.After != 32 {
+		t.Fatalf("encrypted diff %+v %v", diff, err)
+	}
 	changed := src
 	changed.Fingerprint = "changed"
 	if got, _ := m.snapshot(changed, nil); got.EncryptedAnalysis != nil || got.AnalysisGroups != nil {
@@ -135,7 +141,8 @@ func TestEncryptedAnalysis(t *testing.T) {
 	}
 }
 
-func TestEncryptedAnalysisGenerationPassword(t *testing.T) {
+func encryptedHistoryApp(t *testing.T) *application {
+	t.Helper()
 	app := historyTestApp(t)
 	installKeybagTestPassword(t, app, "密码=secret")
 	app.cmdRunner = (&mockRunner{}).run
@@ -154,6 +161,41 @@ func TestEncryptedAnalysisGenerationPassword(t *testing.T) {
 	app.manifestRows = func(ctx context.Context, p string, emit func(backupManifestRow) error) error {
 		return emit(backupManifestRow{FileID: strings.Repeat("a", 40), Domain: "HomeDomain", RelativePath: "Library/SMS/sms.db", Flags: 1})
 	}
+	return app
+}
+
+func TestDiffCacheRequiresGenerationPassword(t *testing.T) {
+	app := encryptedHistoryApp(t)
+	m := app.backupIndexManager()
+	var q diffRequest
+	for range 2 {
+		if err := app.PerformBackup("CONTROL"); err != nil {
+			t.Fatal(err)
+		}
+		m.workers.Wait()
+		st, err := app.backupStorage.deviceState("CONTROL")
+		if err != nil {
+			t.Fatal(err)
+		}
+		q.From, q.To = q.To, st.LatestPoint
+	}
+	if _, err := m.compareHistory(t.Context(), "CONTROL", q, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, _, point, err := app.findHistoryPoint(q.To, "CONTROL")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.secretStore.DeleteSecret(credentialKey("CONTROL", point.Generation.CredentialRef)); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := m.compareHistory(t.Context(), "CONTROL", q, nil); d != nil || !errors.Is(err, errBackupIndexEncrypted) {
+		t.Fatalf("cached result after password removal: %+v %v", d, err)
+	}
+}
+
+func TestEncryptedAnalysisGenerationPassword(t *testing.T) {
+	app := encryptedHistoryApp(t)
 	if err := app.PerformBackup("CONTROL"); err != nil {
 		t.Fatal(err)
 	}

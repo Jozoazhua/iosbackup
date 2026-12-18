@@ -24,6 +24,9 @@ func (app *application) historyCopyOptions(job *backupJob) backupstore.CopyOptio
 }
 
 func (app *application) reportHistoryPreparation(job *backupJob, r backupstore.CopyReport) {
+	if job.metrics != nil && !job.historyPolicyOnly {
+		job.metrics.copyProgress(r)
+	}
 	at := app.nowTime()
 	local := &backupLocalProgress{Phase: r.Phase, Mode: r.Mode, Bytes: r.Bytes, Files: r.Files, ScannedFiles: r.ScannedFiles, TotalBytes: r.TotalBytes, TotalFiles: r.TotalFiles, TotalsKnown: r.TotalsKnown, UpdatedAt: at}
 	if job.historyPolicyOnly {
