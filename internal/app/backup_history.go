@@ -362,7 +362,7 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 	}
 	// Only already-eligible points may be collected before allocating a work copy.
 	// Calendar windows can expire overnight. Wait for a successful replacement.
-	if st.Days == 0 && st.Weeks == 0 && st.Months == 0 {
+	if !st.policy().HasCalendarRules() {
 		if err = app.collectBackupHistory(ctx, job.udid, st, gen); err != nil {
 			return nil, err
 		}
@@ -861,7 +861,7 @@ func (app *application) finishBackupHistory(job *backupJob, run *backupHistoryRu
 			run.state.CurrentReset = false
 			err = app.backupStorage.saveDevice(job.udid, run.state)
 		}
-		if err == nil && (saved.State == "normal" || run.state.Days == 0 && run.state.Weeks == 0 && run.state.Months == 0) {
+		if err == nil && (saved.State == "normal" || !run.state.policy().HasCalendarRules()) {
 			app.setHistoryJobPhase(job, "cleanup", saved.ID)
 			err = app.collectBackupHistory(ctx, job.udid, run.state, gen)
 		}

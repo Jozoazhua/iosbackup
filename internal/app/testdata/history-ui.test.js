@@ -27,10 +27,28 @@ for(const locale of ['en','zh-CN'])test('retention settings use saved count, dis
  f.get('historyCount-A').value='0';f.listeners.input({target:{dataset:{historyField:'count'}}});assert.equal(f.get('historyPolicySave-A').disabled,true);
  f.window.IOSBKHistory.discard('A');assert.equal(String(f.get('historyCount-A').value),'2');assert.equal(f.get('historyCount-A').disabled,true);
  f.setData({policy:{enabled:true,count:7,days:14,weeks:4,months:6}});await f.refresh();assert.equal(String(f.get('historyCount-A').value),'7','explicit saved count survives default initialization');
- for (const [key,value] of Object.entries({days:14,weeks:4,months:6}))assert.equal(Number(f.get('historyWindow-'+key+'-A').value),value);
- const field=f.get('historyWindow-weeks-A');field.value='53';f.listeners.input({target:field});assert.equal(f.get('historyPolicySave-A').disabled,true);
- await f.refresh(); assert.equal(Number(field.value),53);
- f.window.IOSBKHistory.discard('A');assert.equal(Number(field.value),4);
+ for(const key of ['days','weeks','months'])assert.equal(f.get('historyWindow-'+key+'-A'),undefined);
+ assert.equal(f.get('historyPolicyExplanation-A').textContent,f.api.t('history.legacyRetention'));
+ const field=f.get('historyCount-A');field.value='366';f.listeners.input({target:field});assert.equal(f.get('historyPolicySave-A').disabled,true);
+ await f.refresh();assert.equal(Number(field.value),366);
+ f.window.IOSBKHistory.discard('A');assert.equal(Number(field.value),7);
+});
+test('saving an unchanged legacy policy previews only the count and waits for confirmation even with no deletions',async()=>{
+ const f=fixture(),previous={enabled:true,count:7,weeks:4},requests=[];
+ f.setData({policy:previous});await f.open();
+ const create=f.document.createElement;
+ f.document.createElement=tag=>Object.assign(create(tag),{showModal(){this.open=true},close(){this.open=false},remove(){}});
+ f.window.csrfFetch=async(url,options)=>{
+  const {policy}=JSON.parse(options.body);requests.push([url,policy]);
+  return {ok:true,json:async()=>({preview:{previous,policy,stores:{}},affected_count:0,token:'preview'})};
+ };
+ f.listeners.click({target:{closest:()=>f.get('historyPolicySave-A')}});await new Promise(setImmediate);
+ assert.deepEqual(requests,[['/api/backup-history/A/policy-preview',{enabled:true,count:7}]]);
+ const message=f.get('historyConfirmBody');
+ assert.equal(message.parentNode.open,true);
+ assert.ok(message.textContent.includes(f.api.t('history.legacyRetention')));
+ f.flatten(message.parentNode).find(n=>n.dataset.historyAction==='dialogCancel').onclick();await new Promise(setImmediate);
+ assert.equal(requests.length,1);
 });
 for(const locale of ['en','zh-CN'])test('backup details prioritize completed checks, preserve exceptions and collapse evidence '+locale,async()=>{
  const f=fixture(locale),quick={state:'passed',scope:'quick',metadata_complete:true,checked_at:'2026-11-02T15:26:00Z'},review={state:'passed',scope:'manifest',metadata_complete:true,manifest_complete:true,records_checked:145905,objects_checked:120602,missing_objects:0,checked_at:'2026-11-02T15:31:00Z'};

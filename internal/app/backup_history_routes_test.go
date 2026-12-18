@@ -111,6 +111,19 @@ func TestBackupHistoryHTTP(t *testing.T) {
 		t.Fatal("not deleted")
 	}
 }
+func TestBackupHistoryHTTPRejectsNewCalendarRules(t *testing.T) {
+	a, h, _ := historyHTTPFixture(t)
+	for _, key := range []string{"days", "weeks", "months"} {
+		body := map[string]any{"policy": map[string]any{"enabled": true, "count": 2, key: 1}}
+		for method, action := range map[string]string{"POST": "policy-preview", "PUT": "policy"} {
+			w := historyRequest(t, a, h, method, "/api/backup-history/CONTROL/"+action, body)
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("%s with %s returned %d", action, key, w.Code)
+			}
+		}
+	}
+}
+
 func TestBackupHistoryHTTPPolicy(t *testing.T) {
 	a, h, _ := historyHTTPFixture(t)
 	body := map[string]any{"policy": backupstore.Policy{Enabled: true, Count: 1}}

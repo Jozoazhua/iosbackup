@@ -18,7 +18,7 @@ type RetentionPlan struct {
 	Retain   map[string]string `json:"retain"`
 }
 
-// PlanRetention 合并最近 N 份、最近若干天、每周和每月最新的一份。周从部署时区的周一开始。
+// PlanRetention 按完成时间保留最近 N 份普通备份，已固定的备份另计。
 func PlanRetention(c Catalog, r RetentionRequest, leases map[string]int) (RetentionPlan, error) {
 	plan := RetentionPlan{Revision: c.Revision, Delete: []string{}, Retain: map[string]string{}}
 	policy, err := r.Policy.Normalize()
@@ -49,30 +49,11 @@ func PlanRetention(c Catalog, r RetentionRequest, leases map[string]int) (Retent
 	}
 	sort.Slice(normal, func(i, j int) bool { return pointAfter(normal[i], normal[j]) })
 	keep := make(map[string]string)
-	today := r.Now
-	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
-	firstDay := start.AddDate(0, 0, 1-policy.Days)
-	firstWeek := start.AddDate(0, 0, -(int(start.Weekday())+6)%7-7*(policy.Weeks-1))
-	firstMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location()).AddDate(0, 1-policy.Months, 0)
-	weeks, months := map[string]bool{}, map[string]bool{}
-	for i, p := range normal {
-		at := p.CompletedAt.In(today.Location())
-		if p.CompletionUnknown {
-			at = p.CommittedAt.In(today.Location())
-		}
-		week := at.AddDate(0, 0, -(int(at.Weekday())+6)%7).Format(time.DateOnly)
-		month := at.Format("2006-01")
-		switch {
-		case i < policy.Count:
-			keep[p.ID] = "recent"
-		case policy.Days > 0 && !at.Before(firstDay):
-			keep[p.ID] = "daily"
-		case policy.Weeks > 0 && !at.Before(firstWeek) && !weeks[week]:
-			keep[p.ID] = "weekly"
-		case policy.Months > 0 && !at.Before(firstMonth) && !months[month]:
-			keep[p.ID] = "monthly"
-		}
-		weeks[week], months[month] = true, true
+	for _, p := range normal[:min(len(normal), policy.Count)] {
+		keep[p.ID] = "recent"
+	}
+	if policy.HasCalendarRules() {
+		retainLegacyWindows(normal, policy, r.Now, keep)
 	}
 	baselines := map[string]bool{}
 	for _, id := range c.Baselines {
@@ -114,6 +95,34 @@ func PlanRetention(c Catalog, r RetentionRequest, leases map[string]int) (Retent
 	sort.Slice(plan.Delete, func(i, j int) bool { return pointAfter(c.Points[plan.Delete[j]], c.Points[plan.Delete[i]]) })
 	return plan, nil
 }
+
+func retainLegacyWindows(normal []Point, policy Policy, today time.Time, keep map[string]string) {
+	start := time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, today.Location())
+	firstDay := start.AddDate(0, 0, 1-policy.Days)
+	firstWeek := start.AddDate(0, 0, -(int(start.Weekday())+6)%7-7*(policy.Weeks-1))
+	firstMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location()).AddDate(0, 1-policy.Months, 0)
+	weeks, months := map[string]bool{}, map[string]bool{}
+	for _, p := range normal {
+		at := p.CompletedAt.In(today.Location())
+		if p.CompletionUnknown {
+			at = p.CommittedAt.In(today.Location())
+		}
+		week := at.AddDate(0, 0, -(int(at.Weekday())+6)%7).Format(time.DateOnly)
+		month := at.Format("2006-01")
+		switch {
+		case keep[p.ID] == "recent":
+			// Recent backups also fill their week and month.
+		case policy.Days > 0 && !at.Before(firstDay):
+			keep[p.ID] = "daily"
+		case policy.Weeks > 0 && !at.Before(firstWeek) && !weeks[week]:
+			keep[p.ID] = "weekly"
+		case policy.Months > 0 && !at.Before(firstMonth) && !months[month]:
+			keep[p.ID] = "monthly"
+		}
+		weeks[week], months[month] = true, true
+	}
+}
+
 func pointAfter(a, b Point) bool {
 	if !a.CompletedAt.Equal(b.CompletedAt) {
 		return a.CompletedAt.After(b.CompletedAt)

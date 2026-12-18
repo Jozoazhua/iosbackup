@@ -37,14 +37,14 @@ On a device’s **Backup list** tab, expand **Backup performance, storage and ch
 | Feature | What you can do |
 | --- | --- |
 | Performance report | Review stage durations, average and peak receive speeds, and the transfer graph. Compare the last 10 tasks with reports. Reports remain available even when the event log is trimmed. |
-| Storage | Check current and historical backup sizes, free disk space, and how much data was cloned or copied. Combine retention rules by count, day, week and month, then preview which backups would be removed. |
+| Storage | Check current and historical backup sizes, free disk space, and how much data was cloned or copied. Keep the latest 1–365 backups (default 2), pin extras and preview cleanup. Turn history off for in-place backups. |
 | Compare backups | Review added, deleted and modified files by app, category or path. Start with the two latest normal backups from the same device and encryption generation, or select another compatible pair. |
 
 Files of equal size are marked as unverified by default. You can optionally verify their contents with SHA-256 for unencrypted backups. Encrypted comparisons require the saved password for that generation and temporarily decrypt only the manifests. See the [backup history guide](docs/manual/backup-history.md).
 
 This fork also supports daily, weekly and hourly schedules with automatic retries within the scheduled window. Check battery and storage on the device card, then use the backup browser to find large files and see usage by app and category.
 
-> To use [v1.6.0-4](CHANGELOG.md#v160-4) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.0-4` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image.
+> To use [v1.6.0-5](CHANGELOG.md#v160-5) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.0-5` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image.
 
 ## Quick start
 

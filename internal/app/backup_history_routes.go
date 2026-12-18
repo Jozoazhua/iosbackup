@@ -374,7 +374,7 @@ func (app *application) handleHistoryPolicy(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	policy, e := request.Policy.Normalize()
-	if e != nil || request.Policy.Count < 1 {
+	if e != nil || request.Policy.Count < 1 || policy.HasCalendarRules() {
 		historyError(w, backupstore.ErrInvalid)
 		return
 	}

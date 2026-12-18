@@ -2,6 +2,18 @@
 
 This project follows Semantic Versioning. Release dates and source metadata are frozen in [`release/manifest.env`](release/manifest.env); this file does not duplicate the current release date.
 
+## v1.6.0-5
+
+### English
+
+- Choose how many recent backups to keep (1–365, default 2) or turn history off. Pinned backups do not count toward the limit.
+- Existing daily, weekly and monthly rules remain in effect until you review and confirm the change to count-based retention.
+
+### 中文
+
+- 备份保留设置简化为历史开关和最近保留份数（1–365 份，默认 2 份）。已固定的备份另计。
+- 已设置的按天、周、月保留规则在升级后继续生效。预览清理范围并确认后，才切换为仅按份数保留。
+
 ## v1.6.0-4
 
 ### English

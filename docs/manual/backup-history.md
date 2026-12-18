@@ -12,7 +12,7 @@ The stop confirmation describes the selected task's storage mode. In history mod
 
 Enable history under **Device settings → Backup retention → Edit**, choose **1–365 backups**, then save. History is on by default for new devices and the count is prefilled with **2**. Retain the latest N normal backups by completion time, including the latest version; backups on the same day each count. Pinned backups are retained separately. Without a new successful backup, the retained normal backups do not expire. Enabling, disabling or making points eligible for cleanup requires confirmation. Changes with no cleanup impact save directly after a server preview. Saving an active policy also cleans up eligible points; a stale preview must be refreshed.
 
-Optionally keep every ordinary backup from the last 1–365 days and the newest ordinary backup per week for 1–52 weeks or per month for 1–120 months. Each rule defaults to zero (off). Windows use the deployment time zone and include today, the current Monday-based week and the current month. A backup stays if it satisfies any rule. The preview shows eligible points and their known logical size.
+If you previously set daily, weekly or monthly retention rules, they stay in effect after upgrading. To switch to count only, review the backups listed for cleanup and their known logical sizes, then confirm the change. This confirmation is required even when the list is empty.
 
 If a v1.5.5 import failed while preparing storage for a backup with a large plist, upgrade to a version containing the fix and choose **Retry storage preparation** in the device’s retention settings. The app resumes the saved policy and preserves the original backup.
 

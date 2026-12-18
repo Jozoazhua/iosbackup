@@ -21,11 +21,16 @@ var (
 )
 
 type Policy struct {
+	// Legacy windows remain effective until the user confirms a count-only policy.
 	Days    int  `json:"days,omitempty"`
 	Weeks   int  `json:"weeks,omitempty"`
 	Months  int  `json:"months,omitempty"`
 	Enabled bool `json:"enabled"`
 	Count   int  `json:"count"`
+}
+
+func (p Policy) HasCalendarRules() bool {
+	return p.Days != 0 || p.Weeks != 0 || p.Months != 0
 }
 
 func (p Policy) Normalize() (Policy, error) {

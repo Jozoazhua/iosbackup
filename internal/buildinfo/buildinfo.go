@@ -3,7 +3,7 @@ package buildinfo
 
 // These development defaults can be overridden with go build -ldflags -X.
 var (
-	Version     = "v1.6.0-4"
+	Version     = "v1.6.0-5"
 	BuildDate   = "unknown"
 	Commit      = "unknown"
 	SourceURL   = "https://github.com/Jozoazhua/iosbackup"

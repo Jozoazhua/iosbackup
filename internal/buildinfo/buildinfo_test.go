@@ -8,7 +8,7 @@ func TestDevelopmentDefaults(t *testing.T) {
 		got  string
 		want string
 	}{
-		{name: "version", got: Version, want: "v1.6.0-4"},
+		{name: "version", got: Version, want: "v1.6.0-5"},
 		{name: "build date", got: BuildDate, want: "unknown"},
 		{name: "commit", got: Commit, want: "unknown"},
 		{name: "source URL", got: SourceURL, want: "https://github.com/Jozoazhua/iosbackup"},
