@@ -8,11 +8,11 @@ func TestDevelopmentDefaults(t *testing.T) {
 		got  string
 		want string
 	}{
-		{name: "version", got: Version, want: "v1.6.0-5"},
+		{name: "version", got: Version, want: "v1.6.1-1"},
 		{name: "build date", got: BuildDate, want: "unknown"},
 		{name: "commit", got: Commit, want: "unknown"},
 		{name: "source URL", got: SourceURL, want: "https://github.com/Jozoazhua/iosbackup"},
-		{name: "description", got: Description, want: "Backup analysis by category, app and file size, including encrypted backups"},
+		{name: "description", got: Description, want: "Resumable history saving, parallel backup preparation, device-lock retries and backup analysis"},
 		{name: "license", got: LicenseID, want: "AGPL-3.0-only"},
 	}
 

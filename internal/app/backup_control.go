@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"iosbackup/internal/i18n"
@@ -30,6 +31,7 @@ type backupJob struct {
 	device                            *device
 	config                            *backupConfig
 	release                           func()
+	workerDone                        func()
 	result                            error
 	failureDiag                       *backupFailureDiagnostic
 	resultSet, finished, stopAccepted bool
@@ -49,12 +51,14 @@ func (job *backupJob) storageMode() string {
 }
 
 type backupJobOptions struct {
-	automatic       bool
-	source          string
-	resumeHold      bool
-	checkBusyProbe  bool
-	scheduledDevice *device
-	request         backupRequest
+	automatic        bool
+	source           string
+	resumeHold       bool
+	checkBusyProbe   bool
+	scheduledDevice  *device
+	checkSchedule    bool
+	checkBatteryGate bool
+	request          backupRequest
 }
 
 func (app *application) beginBackupJob(udid, connection, sessionID string, automatic bool, requests ...backupRequest) (*backupJob, error) {
@@ -79,11 +83,12 @@ func (app *application) beginBackupJob(udid, connection, sessionID string, autom
 // 与控制台手动触发不同，它不会解除管理员暂停的自动备份计划，并排斥正在进行的调度检查。
 func (app *application) beginShortcutBackupJob(udid string, request backupRequest) (*backupJob, error) {
 	return app.beginBackupJobWithOptions(udid, "", "", backupJobOptions{
-		automatic:      false,
-		source:         "shortcut",
-		resumeHold:     false,
-		checkBusyProbe: true,
-		request:        request,
+		automatic:        false,
+		source:           "shortcut",
+		resumeHold:       false,
+		checkBusyProbe:   true,
+		checkBatteryGate: true,
+		request:          request,
 	})
 }
 
@@ -137,37 +142,137 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 		}
 	}()
 	app.mu.Lock()
-	defer app.mu.Unlock()
 	if err := app.deviceRemovalBlockedUnsafe(udid); err != nil {
+		app.mu.Unlock()
 		return nil, err
 	}
-	if app.backupInProgress[udid] || (opts.checkBusyProbe && app.checkInProgress[udid]) {
+	if app.backupInProgress[udid] || app.sealingInProgress[udid] || (opts.checkBusyProbe && app.checkInProgress[udid]) {
+		app.mu.Unlock()
 		return nil, errDeviceBusy
 	}
 	if err := app.connectionAdmissionUnsafe(d); err != nil {
+		app.mu.Unlock()
 		return nil, err
 	}
 	cfg := cloneBackupConfig(app.configs[udid])
 	if cfg == nil {
+		app.mu.Unlock()
 		return nil, i18n.NewError(i18n.ConfigInvalid, nil)
 	}
 	if automatic && (!cfg.AutoBackupEnabled || !cfg.retryAllowed(app.nowTime())) {
+		app.mu.Unlock()
 		return nil, i18n.NewError(i18n.Busy, nil)
 	}
 	// Wi-Fi 信任检查期间可能修改了计划或已走出时段。用最新设置和本次电量复核。
 	if checked := opts.scheduledDevice; checked != nil {
 		if !cfg.autoBackupDue(app.nowTime()) || !cfg.powerAllowed(checked) {
+			app.mu.Unlock()
 			return nil, i18n.NewError(i18n.Busy, nil)
 		}
 	}
 	if automatic && app.backupHoldUnsafe(udid).Held {
+		app.mu.Unlock()
 		return nil, i18n.NewError(i18n.BackupAutoHeld, nil)
 	}
+	connEpoch := app.connectionEpochUnsafe(d)
+	wasOnline := d.IsOnline
+	// 先在 app.mu 内预占设备，再释放锁做 Store 扫描，避免 TOCTOU 并遵守锁顺序。
+	app.backupInProgress[udid] = true
+	app.mu.Unlock()
+	reacquired := false
+	defer func() {
+		if !accepted && !reacquired {
+			app.mu.Lock()
+			delete(app.backupInProgress, udid)
+			app.mu.Unlock()
+		}
+	}()
+
+	if err := app.checkDeviceSealingAdmission(app.rootCtx, udid, true, !cfg.History.Enabled); err != nil {
+		return nil, err
+	}
+
+	app.mu.Lock()
+	reacquired = true
+	defer func() {
+		if !accepted {
+			delete(app.backupInProgress, udid)
+		}
+		app.mu.Unlock()
+	}()
+	if app.connectionClosed || (app.rootCtx != nil && app.rootCtx.Err() != nil) {
+		return nil, errConnectionUnavailable
+	}
+	if err := app.deviceRemovalBlockedUnsafe(udid); err != nil {
+		return nil, err
+	}
+	latestDev := cloneDevice(app.devices[udid])
+	if latestDev == nil {
+		return nil, errDeviceNotFound
+	}
+	if wasOnline && !latestDev.IsOnline {
+		return nil, i18n.NewError(i18n.Offline, nil)
+	}
+	if connection != "" {
+		latestDev.Connection = connection
+		if opts.scheduledDevice != nil {
+			latestDev.remoteConnection = opts.scheduledDevice.remoteConnection && !isNetworkConnection(connection)
+		} else if isNetworkConnection(connection) {
+			latestDev.remoteConnection = false
+		}
+	}
+	if err := app.connectionAdmissionUnsafe(latestDev); err != nil {
+		return nil, err
+	}
+	if app.connectionEpochUnsafe(latestDev) != connEpoch {
+		return nil, errConnectionUnavailable
+	}
+	cfg = cloneBackupConfig(app.configs[udid])
+	if cfg == nil {
+		return nil, i18n.NewError(i18n.ConfigInvalid, nil)
+	}
+	if automatic {
+		if !cfg.AutoBackupEnabled || !cfg.retryAllowed(app.nowTime()) {
+			return nil, i18n.NewError(i18n.Busy, nil)
+		}
+		if app.backupHoldUnsafe(udid).Held {
+			return nil, i18n.NewError(i18n.BackupAutoHeld, nil)
+		}
+		if opts.checkSchedule {
+			now := app.nowTime()
+			schedule := *cfg
+			if schedule.LastBackup.IsZero() {
+				schedule.LastBackup = latestDev.LastBackup
+			}
+			if !schedule.autoBackupDue(now) {
+				return nil, i18n.NewError(i18n.Busy, nil)
+			}
+			if latestDev.BatteryLevel > 0 && latestDev.BatteryLevel < cfg.MinBatteryLevel {
+				return nil, i18n.NewError(i18n.LowBattery, map[string]any{"battery": latestDev.BatteryLevel, "min_battery": cfg.MinBatteryLevel})
+			}
+			if cfg.OnlyWhenCharging && !latestDev.IsCharging {
+				return nil, i18n.NewError(i18n.NotCharging, nil)
+			}
+		}
+	} else if opts.checkBatteryGate {
+		if cfg.OnlyWhenCharging && !latestDev.IsCharging {
+			return nil, i18n.NewError(i18n.NotCharging, nil)
+		}
+		if latestDev.BatteryLevel < cfg.MinBatteryLevel {
+			return nil, i18n.NewError(i18n.LowBattery, map[string]any{"battery": latestDev.BatteryLevel, "min_battery": cfg.MinBatteryLevel})
+		}
+	}
+	d = latestDev
 	if sessionID == "" {
 		sessionID = newBackupSessionID()
 	}
 	ctx, cancel := context.WithCancelCause(app.rootCtx)
-	job := &backupJob{metrics: newBackupMeter(d), request: request, startedAt: app.nowTime(), id: sessionID, udid: udid, automatic: automatic, ctx: ctx, cancel: cancel, device: d, config: cfg, release: release}
+	// 在持 app.mu 且确认未关停后立即登记到 sealingWorkers，并在 finishBackupJob 写入终态记录后才 Done，
+	// 防止关停先完成 backupJobRecords.close 而遗漏本次任务终态。
+	app.sealingWorkers.Add(1)
+	var workerDoneOnce sync.Once
+	workerDone := func() { workerDoneOnce.Do(app.sealingWorkers.Done) }
+	job := &backupJob{metrics: newBackupMeter(d), request: request, startedAt: app.nowTime(), id: sessionID, udid: udid, automatic: automatic, ctx: ctx, cancel: cancel, device: d, config: cfg, release: release, workerDone: workerDone}
 	if hold := app.backupHoldUnsafe(udid); opts.resumeHold && hold.Held {
 		job.resumeHoldVersion = hold.Version
 	}
@@ -178,7 +283,6 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 	if app.backupJobRecords != nil {
 		app.backupJobRecords.start(&backupJobSeed{ID: job.id, UDID: udid, DeviceName: d.Name, Source: source, RequestedMode: request.Mode, StartedAt: job.startedAt})
 	}
-	app.backupInProgress[udid] = true
 	state := app.deviceOperationStates[udid]
 	state.BackupState, state.BackupErrorCode, state.LastBackupError = backupStateStarting, "", ""
 	state.LastBackupMessageCode, state.LastBackupMessageParams = "", nil
@@ -198,6 +302,9 @@ func (app *application) recordBackupResult(job *backupJob, err error) {
 }
 
 func (app *application) finishBackupJob(job *backupJob, err error) {
+	if job.workerDone != nil {
+		defer job.workerDone()
+	}
 	app.recordBackupResult(job, err)
 	job.cancel(nil)
 	job.release()

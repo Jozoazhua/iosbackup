@@ -3,11 +3,11 @@ package buildinfo
 
 // These development defaults can be overridden with go build -ldflags -X.
 var (
-	Version     = "v1.6.0-5"
+	Version     = "v1.6.1-1"
 	BuildDate   = "unknown"
 	Commit      = "unknown"
 	SourceURL   = "https://github.com/Jozoazhua/iosbackup"
-	Description = "Backup analysis by category, app and file size, including encrypted backups"
+	Description = "Resumable history saving, parallel backup preparation, device-lock retries and backup analysis"
 )
 
 const LicenseID = "AGPL-3.0-only"

@@ -14,7 +14,7 @@
 | [安装、登录与更换管理员密码](manual/installation.zh-CN.md) | 创建全新实例并检查版本和持久化目录 |
 | [在群晖 DSM 部署](manual/synology.zh-CN.md) | 核对 Container Manager、Compose、USB 与目录权限 |
 | [连接 USB 并完成首次备份](manual/usb-backup.zh-CN.md) | 按手机提示输入密码或确认信任、配对、开始备份并确认备份结果 |
-| [使用远程 USB 连接器](manual/connector.zh-CN.md) | 可选实验功能：通过同一网络内的另一台电脑桥接 USB 完成配对与首次备份 |
+| [使用远程 USB 连接器](manual/connector.zh-CN.md) | 通过同一网络内的另一台电脑桥接 USB 完成配对与首次备份 |
 | [设置自动备份](manual/scheduling.zh-CN.md) | 设置时间窗、间隔、电量和充电条件并观察一次执行 |
 | [启用并验证 Wi-Fi 备份](manual/wifi.zh-CN.md) | 用电脑准备手机、与 NAS 配对、测试无线备份，失败时改用 USB |
 | [管理备份加密与密码](manual/encryption.zh-CN.md) | 区分四类密码，处理已有加密备份和接管限制 |
@@ -33,6 +33,14 @@
 | [排查高级 Wi-Fi / NAT 问题](manual/wifi-nat.zh-CN.md) | 仅在 USB 对照后调查跨网段和空闲连接 |
 
 原[查看备份说明](manual/inspection.zh-CN.md)保留为兼容入口，指向新的本地备份浏览手册。
+
+## v1.6.0 历史保存失败后，重启或升级前的操作
+
+如果未加密备份已完成且快速检查通过，但日志出现 `backup.history_save_failed` 和 `invalid backup store metadata`，**请在重启、升级或再次备份前保留已传输的数据**。即使手机已传输完毕，恢复流程也可能清理未提交的工作目录。修复加密元数据并不会将该目录自动保存为历史备份。
+
+1. 暂停定时任务，等待所有传输结束，记下失败的任务 ID。为备份和配置目录创建受保护的快照，包含隐藏文件。
+2. 在快照的 `<备份根目录>/.iosbackup-history/v1/<设备 ID>/transactions/` 下，按 JSON 文件中的 `job_id` 匹配任务，不要只看时间戳。若阶段为 `work`，请在与 `transactions/` 同级的 `work/<事务 ID>/<设备 ID>/` 下查找备份。其他阶段请勿移动文件或修改目录索引。
+3. 在受管理的备份根目录之外保存私密副本，保留设备目录名及所有子目录。检查 `Info.plist`、`Manifest.plist`、`Manifest.db` 和 `Status.plist` 是否齐全。`SnapshotState` 为 `finished` 不代表已验证可恢复性。删除任何数据前，请用兼容的备份读取工具验证副本。不要在公开问题中上传这些文件。
 
 ## 日常查看
 

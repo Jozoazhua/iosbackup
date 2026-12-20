@@ -84,41 +84,42 @@ func (h *eventHub) clientCount() int {
 // ---- 状态快照 ----
 
 type deviceStatusDTO struct {
-	ActiveOperation           string             `json:"active_operation"`
-	BackupCheck               *backupCheckResult `json:"backup_check,omitempty"`
-	BackupCheckActive         bool               `json:"backup_check_active"`
-	RequestedMode             string             `json:"requested_mode,omitempty"`
-	ObservedMode              string             `json:"observed_mode,omitempty"`
-	BackupJobActive           bool               `json:"backup_job_active"`
-	BackupStorageMode         string             `json:"backup_storage_mode,omitempty"`
-	BackupIndex               *backupIndexBrief  `json:"backup_index,omitempty"`
-	PresenceKnown             bool               `json:"presence_known"`
-	LastSeen                  string             `json:"last_seen,omitempty"`
-	OperationsAvailable       bool               `json:"operations_available"`
-	UDID                      string             `json:"udid"`
-	Name                      string             `json:"name"`
-	DeviceType                string             `json:"device_type"`
-	Conn                      string             `json:"conn"` // usb | wifi | offline
-	Online                    bool               `json:"online"`
-	Battery                   int                `json:"battery"`
-	Charging                  bool               `json:"charging"`
-	LastBackupAt              string             `json:"last_backup_at,omitempty"`
-	LastBackup                string             `json:"last_backup"` // 北京时间 "2006-01-02 15:04" 或空
-	BackingUp                 bool               `json:"backing_up"`
-	PairingState              string             `json:"pairing_state"`
-	PairingErrorCode          string             `json:"pairing_error_code"`
-	PairingError              string             `json:"pairing_error"`
-	BackupState               string             `json:"backup_state"`
-	BackupJobID               string             `json:"backup_job_id"`
-	AutoBackupRetry           *retryStatusDTO    `json:"auto_backup_retry,omitempty"`
-	AutoBackupHold            bool               `json:"auto_backup_hold"`
-	AutoBackupHoldVersion     string             `json:"auto_backup_hold_version"`
-	AutoBackupHoldPersistence string             `json:"auto_backup_hold_persistence"`
-	LastBackupErrorCode       string             `json:"last_backup_error_code"`
-	LastBackupError           string             `json:"last_backup_error"`
-	LastBackupMessageCode     string             `json:"last_backup_message_code,omitempty"`
-	LastBackupMessageParams   map[string]any     `json:"last_backup_message_params,omitempty"`
-	BackupProgress            *backupProgressDTO `json:"backup_progress,omitempty"`
+	ActiveOperation           string                   `json:"active_operation"`
+	BackupCheck               *backupCheckResult       `json:"backup_check,omitempty"`
+	BackupCheckActive         bool                     `json:"backup_check_active"`
+	RequestedMode             string                   `json:"requested_mode,omitempty"`
+	ObservedMode              string                   `json:"observed_mode,omitempty"`
+	BackupJobActive           bool                     `json:"backup_job_active"`
+	BackupStorageMode         string                   `json:"backup_storage_mode,omitempty"`
+	BackupIndex               *backupIndexBrief        `json:"backup_index,omitempty"`
+	PresenceKnown             bool                     `json:"presence_known"`
+	LastSeen                  string                   `json:"last_seen,omitempty"`
+	OperationsAvailable       bool                     `json:"operations_available"`
+	UDID                      string                   `json:"udid"`
+	Name                      string                   `json:"name"`
+	DeviceType                string                   `json:"device_type"`
+	Conn                      string                   `json:"conn"` // usb | wifi | offline
+	Online                    bool                     `json:"online"`
+	Battery                   int                      `json:"battery"`
+	Charging                  bool                     `json:"charging"`
+	LastBackupAt              string                   `json:"last_backup_at,omitempty"`
+	LastBackup                string                   `json:"last_backup"` // 北京时间 "2006-01-02 15:04" 或空
+	BackingUp                 bool                     `json:"backing_up"`
+	PairingState              string                   `json:"pairing_state"`
+	PairingErrorCode          string                   `json:"pairing_error_code"`
+	PairingError              string                   `json:"pairing_error"`
+	BackupState               string                   `json:"backup_state"`
+	BackupJobID               string                   `json:"backup_job_id"`
+	AutoBackupRetry           *retryStatusDTO          `json:"auto_backup_retry,omitempty"`
+	AutoBackupHold            bool                     `json:"auto_backup_hold"`
+	AutoBackupHoldVersion     string                   `json:"auto_backup_hold_version"`
+	AutoBackupHoldPersistence string                   `json:"auto_backup_hold_persistence"`
+	LastBackupErrorCode       string                   `json:"last_backup_error_code"`
+	LastBackupError           string                   `json:"last_backup_error"`
+	LastBackupMessageCode     string                   `json:"last_backup_message_code,omitempty"`
+	LastBackupMessageParams   map[string]any           `json:"last_backup_message_params,omitempty"`
+	BackupProgress            *backupProgressDTO       `json:"backup_progress,omitempty"`
+	SealingOperation          *historySealingOperation `json:"sealing_operation,omitempty"`
 }
 
 type retryStatusDTO struct {
@@ -207,6 +208,7 @@ func lastBackupStr(t time.Time) string {
 func (app *application) buildStatusSnapshot() statusSnapshot {
 	connectorSession := app.connectorStatusSnapshot()
 	activeTunnel := app.activeConnectorTunnelSnapshot()
+	sealingSnapshots := app.allSealingOperationSnapshots()
 	app.mu.RLock()
 	defer app.mu.RUnlock()
 	now := app.nowTime()
@@ -285,6 +287,17 @@ func (app *application) buildStatusSnapshot() statusSnapshot {
 		if cfg := app.configs[udid]; cfg != nil && !hold.Held && !jobActive {
 			retry = cfg.retryStatus(now)
 		}
+		var sealingOp *historySealingOperation
+		if op, ok := sealingSnapshots[udid]; ok {
+			copyOp := op
+			// 与 /api/backup-history/{udid} 使用完全一致的 busy/removed 权限口径，确保 SSE 实时反映解忙后的按钮恢复。
+			busy := app.backupInProgress[udid] || app.sealingInProgress[udid] || app.checkInProgress[udid]
+			removed := app.isDeviceRemovedUnsafe(udid)
+			copyOp.CanPause = copyOp.CanPause && !removed
+			copyOp.CanRetry = copyOp.CanRetry && !busy && !removed
+			copyOp.CanDiscard = copyOp.CanDiscard && !busy && !removed
+			sealingOp = &copyOp
+		}
 		devs = append(devs, deviceStatusDTO{
 			AutoBackupRetry: retry,
 			ActiveOperation: app.activeOperationUnsafe(udid),
@@ -315,6 +328,7 @@ func (app *application) buildStatusSnapshot() statusSnapshot {
 			LastBackupMessageCode:   operationState.LastBackupMessageCode,
 			LastBackupMessageParams: cloneBackupMessageParams(operationState.LastBackupMessageParams),
 			BackupProgress:          progressDTO,
+			SealingOperation:        sealingOp,
 		})
 	}
 	sort.Slice(devs, func(i, j int) bool {
@@ -681,6 +695,13 @@ func (app *application) refreshDetails() {
 // ---- SSE 端点 ----
 
 func (app *application) handleEvents(w http.ResponseWriter, r *http.Request) {
+	var rootDone <-chan struct{}
+	if app.rootCtx != nil {
+		rootDone = app.rootCtx.Done()
+		if app.rootCtx.Err() != nil {
+			return
+		}
+	}
 	ip := requestIP(r)
 	if app.sseLimiter == nil || !app.sseLimiter.Acquire(ip) {
 		writeError(w, http.StatusServiceUnavailable, i18n.SSECapacity)
@@ -691,6 +712,20 @@ func (app *application) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeError(w, http.StatusInternalServerError, i18n.OperationFailed)
 		return
+	}
+	if app.rootCtx != nil {
+		controller := http.NewResponseController(w)
+		deadlineDone := make(chan struct{})
+		stopDeadline := context.AfterFunc(app.rootCtx, func() {
+			defer close(deadlineDone)
+			_ = controller.SetWriteDeadline(time.Now())
+		})
+		defer func() {
+			if !stopDeadline() {
+				<-deadlineDone
+			}
+			_ = controller.SetWriteDeadline(time.Time{})
+		}()
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -706,7 +741,9 @@ func (app *application) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	// 网络写入在锁外，慢连接不阻塞发布或其他连接。
 	if err == nil {
-		fmt.Fprintf(w, "data: %s\n\n", payload)
+		if _, writeErr := fmt.Fprintf(w, "data: %s\n\n", payload); writeErr != nil {
+			return
+		}
 		flusher.Flush()
 	}
 
@@ -717,14 +754,20 @@ func (app *application) handleEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-rootDone:
+			return
 		case msg, ok := <-ch:
 			if !ok {
 				return
 			}
-			fmt.Fprintf(w, "data: %s\n\n", msg)
+			if _, writeErr := fmt.Fprintf(w, "data: %s\n\n", msg); writeErr != nil {
+				return
+			}
 			flusher.Flush()
 		case <-ping.C:
-			fmt.Fprint(w, ": ping\n\n")
+			if _, writeErr := fmt.Fprint(w, ": ping\n\n"); writeErr != nil {
+				return
+			}
 			flusher.Flush()
 		}
 	}

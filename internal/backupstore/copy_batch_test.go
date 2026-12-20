@@ -41,6 +41,21 @@ func BenchmarkCopySmallFiles(b *testing.B) {
 	}
 }
 
+func TestExpiredRetryCannotDiscardSealingWork(t *testing.T) {
+	s := storeFixture(t)
+	w, p := preparePoint(t, s)
+	retry := &RetryCopy{store: s, work: w}
+	if err := s.StageSealing(w.ID, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := retry.Discard(); !errors.Is(err, ErrConflict) {
+		t.Fatalf("discard during sealing returned %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(w.Directory, "Info.plist")); err != nil || string(data) != "original" {
+		t.Fatalf("sealing work changed after retry expired: %q, %v", data, err)
+	}
+}
+
 func TestCopyBatchIsolationAndProgress(t *testing.T) {
 	src := smallFiles(t, 350)
 	dst := filepath.Join(t.TempDir(), "out")

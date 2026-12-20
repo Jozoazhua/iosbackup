@@ -31,6 +31,8 @@ jobs:
 
   publish:
     needs: validate
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -56,7 +58,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -69,5 +72,27 @@ jobs:
             IOSBK_SOURCE_URL=${{ env.IOSBK_SOURCE_URL }}
       - name: Verify published platforms
         run: |
-          docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME" --raw |
+          docker buildx imagetools inspect "$IMAGE@${{ steps.build.outputs.digest }}" --raw |
             jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
+
+  release:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Publish release notes for the verified image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          notes="$RUNNER_TEMP/notes.md"
+          awk -v title="## $GITHUB_REF_NAME" '/^## / { if (found) exit; found = ($0 == title); next } found' CHANGELOG.md > "$notes"
+          test -s "$notes"
+          printf '\n### GHCR\n\n`%s:%s`\n\n`%s@%s`\n' ghcr.io/jozoazhua/iosbackup "$GITHUB_REF_NAME" ghcr.io/jozoazhua/iosbackup "$DIGEST" >> "$notes"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$notes"

@@ -79,11 +79,13 @@ func backupFailureState(err error) (stateCode, errorCode string) {
 		switch translated.Code {
 		case i18n.HistoryImportFailed, i18n.HistoryCapacity, i18n.HistoryStoragePermission, i18n.StorageUnavailable:
 			return backupStateFailed, strings.TrimPrefix(translated.Code, "api.")
+		case i18n.HistoryPendingWork, i18n.HistoryUnavailable:
+			return backupStateFailed, "storage_unavailable"
 		}
 	}
 	message := strings.ToLower(err.Error())
 	switch {
-	case errors.Is(err, backupstore.ErrCapacity), strings.Contains(message, "no space"), strings.Contains(message, "read-only file system"), strings.Contains(message, "permission denied"):
+	case errors.Is(err, backupstore.ErrCapacity), errors.Is(err, backupstore.ErrUncertain), strings.Contains(message, "no space"), strings.Contains(message, "read-only file system"), strings.Contains(message, "permission denied"):
 		return backupStateFailed, "storage_unavailable"
 	case strings.Contains(message, "device locked"), strings.Contains(message, "passcode"):
 		return backupStateFailed, "device_locked"
@@ -244,25 +246,27 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		}
 		return historyErr
 	}
+	preserveWork := false
 	if history != nil {
-		backupDir = history.work.Parent
-		if history.active {
+		run := history
+		backupDir = run.work.Parent
+		if run.active {
 			app.setHistoryJobState(job, "preparing")
 		} else {
 			app.setHistoryJobState(job, "not_enabled")
 		}
 		defer func() {
-			if history.active && check == nil {
-				if history.retry != nil && retErr != nil && job.ctx.Err() == nil {
+			if run.active && !preserveWork {
+				if run.retry != nil && retErr != nil && job.ctx.Err() == nil {
 					if _, code := backupFailureState(retErr); code == "device_locked" {
-						app.backupStorage.keepRetry(udid, history.retry, 30*time.Minute)
+						app.backupStorage.keepRetry(udid, run.retry, 30*time.Minute)
 						app.setHistoryJobState(job, "not_saved")
 						return
 					}
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), historyIOTimeout)
 				defer cancel()
-				if err := history.store.AbortWork(ctx, history.work.ID); err != nil {
+				if err := run.store.AbortWork(ctx, run.work.ID); err != nil {
 					app.setHistoryJobState(job, "failed")
 					backupLog(fmt.Sprintf("event=backup.history_cleanup_failed error=%v", err))
 				} else {
@@ -281,6 +285,7 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		manager.SendBackupStart(device.Name, udid)
 	}
 	network := isNetworkConnection(device.Connection) && !device.remoteConnection
+	var cmdOutcome backupCommandOutcome
 	releasePowerAssertion, err := app.guardWiFiBackupPowerAssertion(job.ctx, job.cancel, udid, network)
 	if err == nil {
 		defer releasePowerAssertion()
@@ -306,15 +311,30 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		err = app.startHistoryCurrentWrite(job, history)
 		if err == nil {
 			job.metrics.startCommand(time.Now(), effectiveRequest.Mode)
-			err = app.runBackupCommand(job.ctx, job.cancel, device, job.id, backupDir, effectiveRequest)
+			cmdOutcome = app.runBackupCommandOutcome(job.ctx, job.cancel, device, job.id, backupDir, effectiveRequest)
+			err = cmdOutcome.Err
 			job.metrics.endCommand(time.Now())
 		}
 	}
-	if (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) && context.Cause(job.ctx) != nil {
+	if !cmdOutcome.ConfirmedSuccess && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) && context.Cause(job.ctx) != nil {
 		err = context.Cause(job.ctx)
 	}
-	app.recordBackupResult(job, err)
 	executionAt := app.nowTime()
+	skipCommit := false
+	// 设备已以 0 退出并确认完成（或 0 退出但输出流损坏导致无法证伪完成）时，
+	// 必须早于 LastBackup 与快检把 work 升格为 sealing，防止快检超时、代际失败或重启回收误删副本。
+	if history != nil && history.active && (cmdOutcome.ConfirmedSuccess || (cmdOutcome.ExitedZero && cmdOutcome.OutputDamaged)) {
+		preserveWork = true
+		if stageErr := app.stageBackupHistorySealing(job, history, executionAt, cmdOutcome.ConfirmedSuccess); stageErr != nil {
+			skipCommit = true
+			if err == nil {
+				err = stageErr
+			}
+		} else if !cmdOutcome.ConfirmedSuccess {
+			app.setHistoryJobState(job, "uncertain")
+		}
+	}
+	app.recordBackupResult(job, err)
 	if app.backupJobRecords != nil {
 		state := backupStateSucceeded
 		if err != nil {
@@ -350,6 +370,9 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		backupLog(fmt.Sprintf("event=backup.metadata_save_failed error=%v", saveErr))
 	}
 	backupLog("event=backup.completed")
+	if skipCommit {
+		return nil
+	}
 	checkStart := time.Now()
 	result := app.quickCheckBackup(job)
 	check = &result
@@ -382,11 +405,12 @@ func (app *application) saveAutoBackupFailure(job *backupJob) {
 		r.Failures, r.RetryAt.IsZero(), app.formatTimestamp(r.RetryAt))))
 }
 
-// readBackupOutput 读取备份输出
-func (app *application) readBackupOutput(udid, sessionID string, pipe interface{}, logType string, observers ...func(string, string) bool) {
+// readBackupOutput 读取备份输出，返回读取过程是否出现错误、panic 或单行截断。
+func (app *application) readBackupOutput(udid, sessionID string, pipe interface{}, logType string, observers ...func(string, string) bool) (damaged bool) {
 	defer func() {
 		// 确保goroutine能够正常退出
 		if r := recover(); r != nil {
+			damaged = true
 			app.addLog(udid, backupSessionLog(sessionID, fmt.Sprintf("event=backup.output_panic stream=%s error=%v", logType, r)))
 		}
 	}()
@@ -400,11 +424,14 @@ func (app *application) readBackupOutput(udid, sessionID string, pipe interface{
 	case io.Reader:
 		reader = p
 	default:
-		return
+		return false
 	}
 
 	var output backupOutputLog
 	err := consumeBoundedLines(reader, func(line string, _ bool) error {
+		if strings.HasSuffix(line, backupLogTruncatedMarker) {
+			damaged = true
+		}
 		if len(observers) > 0 {
 			if observers[0](line, logType) {
 				return nil
@@ -423,8 +450,10 @@ func (app *application) readBackupOutput(udid, sessionID string, pipe interface{
 		return nil
 	})
 	if err != nil {
+		damaged = true
 		app.addLog(udid, backupSessionLog(sessionID, fmt.Sprintf("event=backup.output_read_failed stream=%s error=%v", logType, err)))
 	}
+	return damaged
 }
 
 // PerformBackupWithConnection 显式选择连接执行单次备份，不改变自动计划。
@@ -451,6 +480,7 @@ func (app *application) performScheduledBackup(d *device, sessionID string) erro
 		resumeHold:      false,
 		checkBusyProbe:  false,
 		scheduledDevice: d,
+		checkSchedule:   true,
 		request:         backupRequest{Mode: "auto"},
 	})
 	if err != nil {

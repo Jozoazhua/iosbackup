@@ -60,6 +60,7 @@ jobs:
           node internal/app/testdata/history-ui.test.js
           node internal/app/testdata/backup-console.test.js
           node internal/app/testdata/term-hints.test.js
+          node internal/app/testdata/theme.test.js
           go test -count=1 ./...
           ./scripts/check_public_repo_test.sh
           ./scripts/check_sensitive_content_test.sh
@@ -664,8 +665,8 @@ jobs:
           grep -Eq '^### ' dist/iosbackup-release-notes.md
 
       - name: Create GitHub release
-        # softprops/action-gh-release v3.0.4 (peeled annotated-tag commit)
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3
+        # softprops/action-gh-release v3.0.6 (peeled annotated-tag commit)
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5
         with:
           tag_name: ${{ needs.validate.outputs.version }}
           target_commitish: ${{ needs.validate.outputs.commit }}

@@ -44,7 +44,7 @@ iOS Backup 让你通过浏览器把 iPhone/iPad 备份到自己的 Linux 主机�
 
 本分支还支持每天、每周指定日期或按自定义小时间隔自动备份，失败后在计划时段内自动重试。可在设备卡片查看电量和存储信息，在备份浏览器按应用和分类查看空间占用，定位大文件。
 
-> 使用本分支的 [v1.6.0-5](CHANGELOG.md#v160-5) 时，请在运行 `docker compose up -d` 前将 `compose.yaml` 中的 `image` 改为 `ghcr.io/jozoazhua/iosbackup:v1.6.0-5`。下方快速开始下载的配置默认使用上游镜像。
+> 使用本分支的 [v1.6.1-1](CHANGELOG.md#v161-1) 时，请在运行 `docker compose up -d` 前将 `compose.yaml` 中的 `image` 改为 `ghcr.io/jozoazhua/iosbackup:v1.6.1-1`。下方快速开始下载的配置默认使用上游镜像。本分支的 Compose 默认关闭远程 USB 连接器。其他配置如需关闭，请在容器环境中显式设置 `IOSBK_CONNECTOR_ENABLED=false`，否则程序默认开启。
 
 ## 快速开始
 
@@ -72,7 +72,7 @@ Compose 默认使用官方镜像 `ghcr.io/razeencheng/iosbackup:latest`，访问
 
 用 USB 把 iPhone 或 iPad 连接到 Linux 主机，按提示解锁并点击“信任”。跟随首次使用向导，确认设备显示 **USB**，点击“立即备份”。首次 USB 备份成功后，按 [Wi-Fi 备份指南](docs/manual/wifi.zh-CN.md)启用无线备份，再设置[自动备份计划](docs/manual/scheduling.zh-CN.md)。
 
-NAS 没有 USB 口？可开启实验性的[远程 USB 连接器](docs/manual/connector.zh-CN.md)（`IOSBK_CONNECTOR_ENABLED=true`）：把设备插到同一网络内任意一台 Windows、macOS 或 Linux 电脑上，在页面“添加远程设备”对话框中桥接到 NAS 完成配对与首次备份。
+NAS 没有 USB 口？可直接使用[远程 USB 连接器](docs/manual/connector.zh-CN.md)：把设备插到同一网络内任意一台 Windows、macOS 或 Linux 电脑上，在页面“添加远程设备”对话框中桥接到 NAS 完成配对与首次备份。
 
 完整的登录、配对和备份过程见[图文快速开始](docs/QUICKSTART.zh-CN.md)，高级设置见[安装指南](docs/manual/installation.zh-CN.md)。
 
@@ -80,8 +80,8 @@ NAS 没有 USB 口？可开启实验性的[远程 USB 连接器](docs/manual/con
 
 ## 功能状态
 
-- **核心（Core）：** USB 发现与配对、手动与定时备份、Wi-Fi 备份、备份加密开关和改密。
-- **实验（Experimental，默认关闭）：** 整机恢复、本地解包、本地备份删除以及[远程 USB 连接器](docs/manual/connector.zh-CN.md)。启用前请阅读[功能状态](docs/FEATURE_STATUS.zh-CN.md)。
+- **核心（Core）：** USB 发现与配对、[远程 USB 连接器](docs/manual/connector.zh-CN.md)、手动与定时备份、Wi-Fi 备份、备份加密开关和改密。
+- **实验（Experimental，默认关闭）：** 整机恢复、本地解包和本地备份删除。启用前请阅读[功能状态](docs/FEATURE_STATUS.zh-CN.md)。
 
 本地 Web UI 没有遥测或远程前端资源。只有管理员主动配置 Telegram、SMTP、企业微信、Bark 或 Webhook 后，通知才会产生出站请求。内建认证只面向单管理员。
 
@@ -124,6 +124,10 @@ NAS 没有 USB 口？可开启实验性的[远程 USB 连接器](docs/manual/con
 
 ## 版本历史
 
+本分支 v1.6.1-1 合并了上游 v1.6.1，保留备份分析、差异对比、保留策略和锁屏重试，仍使用 usbmuxd2。详见[本分支发布说明](CHANGELOG.md#v161-1)。
+
+上游 v1.6.1：历史备份保存支持断点续接与重启/断电保护（不再因重启丢失刚传完的备份），新增网页暗黑模式与首次向导第 4 步实时进度，优化 Linux Wi-Fi 备份速度，将远程 USB 连接器转为正式功能并默认开启，修复未加密设备保存历史失败、外部 usbmuxd 冲突与打开网页时停机卡 10 秒等问题，并增强默认日志下的失败原因提示。详见[发布说明](CHANGELOG.md#v161)。
+
 v1.6.0：新增跨平台远程 USB 连接器（`iosbk-connector`）、iOS 快捷指令触发与二维码、可选浏览器设备信任、统一界面设计体系与相对备份时间展示、新设备默认开启备份历史，并升级 Go 1.27.5 及多项备份、索引与安全加固。详见[发布说明](CHANGELOG.md#v160)。
 
 v1.5.7：新增群晖 DSM 7.2+ 内置离线镜像 `.spk` 安装包发布（`x86_64` 与 `armv8`）及交互式安装/升级向导，并将 Go 工具链升级至 1.27.4。详见[发布说明](CHANGELOG.md#v157)。
@@ -145,6 +149,22 @@ CGO_ENABLED=0 go build -trimpath -o iosbackup ./cmd/iosbackup
 ```
 
 贡献采用 inbound = outbound 的 `AGPL-3.0-only`，不要求 CLA、DCO 或 `Signed-off-by`。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 贡献者
+
+<a href="https://github.com/razeencheng/iosbackup/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=razeencheng/iosbackup" alt="贡献者" />
+</a>
+
+## Star 趋势
+
+<a href="https://www.star-history.com/#razeencheng/iosbackup&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=razeencheng/iosbackup&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=razeencheng/iosbackup&type=Date" />
+    <img alt="Star 趋势图" src="https://api.star-history.com/svg?repos=razeencheng/iosbackup&type=Date" />
+  </picture>
+</a>
 
 ## 许可证与商标
 

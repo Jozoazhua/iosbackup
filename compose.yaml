@@ -14,6 +14,7 @@ services:
       LOG_LEVEL: "INFO"
       IOSBK_LISTEN_ADDR: "0.0.0.0"
       IOSBK_AUTH_ENABLED: "true"
+      IOSBK_CONNECTOR_ENABLED: "${IOSBK_CONNECTOR_ENABLED:-false}"
       # 默认自动生成密码和主密钥；仅在需要自定义凭据时设置以下选项。
       IOSBK_ADMIN_PASSWORD_FILE: "${IOSBK_ADMIN_PASSWORD_FILE:-}"
       IOSBK_SECRET_KEY: "${IOSBK_SECRET_KEY:-}"

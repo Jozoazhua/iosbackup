@@ -44,7 +44,7 @@ Files of equal size are marked as unverified by default. You can optionally veri
 
 This fork also supports daily, weekly and hourly schedules with automatic retries within the scheduled window. Check battery and storage on the device card, then use the backup browser to find large files and see usage by app and category.
 
-> To use [v1.6.0-5](CHANGELOG.md#v160-5) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.0-5` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image.
+> To use [v1.6.1-1](CHANGELOG.md#v161-1) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.1-1` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image. This fork's Compose file disables Remote USB Connector by default. With other configurations, explicitly set `IOSBK_CONNECTOR_ENABLED=false` to keep it off. The application default is on.
 
 ## Quick start
 
@@ -72,7 +72,7 @@ Open `http://<Linux-host>:9000/` and sign in with the administrator password sho
 
 Connect the iPhone or iPad to your Linux host over USB, unlock it, and tap **Trust** when prompted. Follow the setup wizard, confirm the device shows **USB**, and click **Back up now**. After a successful USB backup, follow the [Wi-Fi guide](docs/manual/wifi.md) to enable wireless backups, then configure [automatic schedules](docs/manual/scheduling.md).
 
-No USB port on the NAS? Enable the experimental [remote USB connector](docs/manual/connector.md) (`IOSBK_CONNECTOR_ENABLED=true`): plug the device into any Windows, macOS, or Linux computer on your network and bridge it to the NAS from the **Add remote device** dialog.
+No USB port on the NAS? Use the [remote USB connector](docs/manual/connector.md): plug the device into any Windows, macOS, or Linux computer on your network and bridge it to the NAS from the **Add remote device** dialog.
 
 See the [illustrated quick start](docs/QUICKSTART.md) for the full sign-in, pairing, and backup walkthrough, or the [installation guide](docs/manual/installation.md) for advanced setup.
 
@@ -80,8 +80,8 @@ Keep all three persistent directories: `data/backups` (device backups), `data/co
 
 ## Feature status
 
-- **Core:** USB discovery and pairing, manual and scheduled backups, Wi-Fi backups, and backup encryption enable/disable/change-password workflows.
-- **Experimental, disabled by default:** whole-device restore, local unpack, local backup deletion, and the [remote USB connector](docs/manual/connector.md). See [Feature status](docs/FEATURE_STATUS.md) before enabling any of them.
+- **Core:** USB discovery and pairing, [remote USB connector](docs/manual/connector.md), manual and scheduled backups, Wi-Fi backups, and backup encryption enable/disable/change-password workflows.
+- **Experimental, disabled by default:** whole-device restore, local unpack, and local backup deletion. See [Feature status](docs/FEATURE_STATUS.md) before enabling any of them.
 
 The local Web UI has no telemetry or remote frontend assets. Optional Telegram, SMTP, WeCom, Bark, and webhook notifications make outbound requests only after an administrator configures them. Built-in authentication is intended for a single administrator.
 
@@ -124,6 +124,10 @@ See [Operations](docs/OPERATIONS.md) for detailed troubleshooting.
 
 ## Version history
 
+This fork's [v1.6.1-1](CHANGELOG.md#v161-1) integrates upstream v1.6.1, retains backup analysis, comparison, retention and device-lock retries, and continues to use usbmuxd2.
+
+Upstream v1.6.1 makes saving backups into history crash-safe and resumable across restarts, adds system-aware dark mode, speeds up Linux Wi-Fi backups with TCP auto-tuning, brings live backup progress into Onboarding Step 4, enables the Core Remote USB Connector by default, improves failure and host-usbmuxd diagnostics, and fixes unencrypted backup history saves and slow shutdowns when Web UI tabs are open. See the [release notes](CHANGELOG.md#v161).
+
 v1.6.0 introduces the cross-platform Remote USB Connector (`iosbk-connector`), iOS Shortcuts webhook triggers with QR codes, opt-in trusted-device sign-in, a unified UI design system with relative last-backup timestamps, default backup history for new devices, and backup/index/security hardening on Go 1.27.5. See the [release notes](CHANGELOG.md#v160).
 
 v1.5.7 adds self-contained offline Synology DSM 7.2+ `.spk` release packages (`x86_64` and `armv8`) with an interactive install/upgrade wizard, and upgrades the Go toolchain to 1.27.4. See the [release notes](CHANGELOG.md#v157).
@@ -145,6 +149,22 @@ CGO_ENABLED=0 go build -trimpath -o iosbackup ./cmd/iosbackup
 ```
 
 Contributions are licensed inbound = outbound under `AGPL-3.0-only`; no CLA, DCO, or `Signed-off-by` is required. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Contributors
+
+<a href="https://github.com/razeencheng/iosbackup/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=razeencheng/iosbackup" alt="Contributors" />
+</a>
+
+## Star history
+
+<a href="https://www.star-history.com/#razeencheng/iosbackup&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=razeencheng/iosbackup&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=razeencheng/iosbackup&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=razeencheng/iosbackup&type=Date" />
+  </picture>
+</a>
 
 ## License and trademarks
 
