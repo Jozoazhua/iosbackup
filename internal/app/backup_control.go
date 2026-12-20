@@ -26,6 +26,8 @@ type backupJob struct {
 	startedAt                         time.Time
 	id, udid                          string
 	automatic                         bool
+	connEpoch                         uint64
+	connEpochSet                      bool
 	ctx                               context.Context
 	cancel                            context.CancelCauseFunc
 	device                            *device
@@ -272,7 +274,7 @@ func (app *application) beginBackupJobWithOptions(udid, connection, sessionID st
 	app.sealingWorkers.Add(1)
 	var workerDoneOnce sync.Once
 	workerDone := func() { workerDoneOnce.Do(app.sealingWorkers.Done) }
-	job := &backupJob{metrics: newBackupMeter(d), request: request, startedAt: app.nowTime(), id: sessionID, udid: udid, automatic: automatic, ctx: ctx, cancel: cancel, device: d, config: cfg, release: release, workerDone: workerDone}
+	job := &backupJob{metrics: newBackupMeter(d), request: request, startedAt: app.nowTime(), id: sessionID, udid: udid, automatic: automatic, connEpoch: connEpoch, connEpochSet: true, ctx: ctx, cancel: cancel, device: d, config: cfg, release: release, workerDone: workerDone}
 	if hold := app.backupHoldUnsafe(udid); opts.resumeHold && hold.Held {
 		job.resumeHoldVersion = hold.Version
 	}

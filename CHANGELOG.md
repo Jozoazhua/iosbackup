@@ -2,6 +2,20 @@
 
 This project follows Semantic Versioning. Release dates and source metadata are frozen in [`release/manifest.env`](release/manifest.env); this file does not duplicate the current release date.
 
+## v1.6.1-2
+
+### English
+
+- Replaces bundled usbmuxd2 with libimobiledevice/usbmuxd from upstream PR #77. Local USB checks are deduplicated per device. Backup startup now checks for connection changes after preparation. New or updated pairing records use atomic writes with mode 0600.
+- Builds linux/amd64 and linux/arm64 in parallel on native runners and publishes one verified GHCR index. Keeps the fork's resumable history, copy reuse, scheduling, retention and analysis.
+- Before upgrading, remove `IOSBK_WIFI_BACKEND=usbmuxd2` or change it to `IOSBK_WIFI_BACKEND=netmuxd`. The old value prevents startup. Preserve the lockdown, configuration and backup mounts. Wait for active transfers and history saves to finish before switching versions.
+
+### 中文
+
+- 合入上游 PR #77，改用 libimobiledevice 官方 usbmuxd。同一设备的 USB 配对检查合并执行，准备副本后会再次确认连接状态。新建或更新的配对文件采用 0600 权限原子写入。
+- AMD64 和 ARM64 使用原生运行器并行构建，合并为一个经校验的 GHCR 镜像索引。保留断点续存、临时副本复用、调度、历史保留和分析功能。
+- 升级前删除 `IOSBK_WIFI_BACKEND=usbmuxd2` 或改为 `IOSBK_WIFI_BACKEND=netmuxd`，旧值会导致启动失败。保持配对、配置和备份目录挂载不变。切换版本前请等待设备传输和历史保存完成。
+
 ## v1.6.1-1
 
 ### English

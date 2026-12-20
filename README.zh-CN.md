@@ -28,7 +28,7 @@
   <sub>中文控制台 · Wi-Fi 设备、备份进度与历史版本。</sub>
 </p>
 
-iOS Backup 让你通过浏览器把 iPhone/iPad 备份到自己的 Linux 主机或 NAS，由一位管理员管理。它在特权容器中运行 libimobiledevice、usbmuxd2 和 netmuxd，支持发现 USB 设备、定时备份和只读查看备份，也可以配置通知。
+iOS Backup 让你通过浏览器把 iPhone/iPad 备份到自己的 Linux 主机或 NAS，由一位管理员管理。它在特权容器中运行 libimobiledevice、usbmuxd 和 netmuxd，支持发现 USB 设备、定时备份和只读查看备份，也可以配置通知。
 
 ## 备份分析与管理
 
@@ -44,7 +44,9 @@ iOS Backup 让你通过浏览器把 iPhone/iPad 备份到自己的 Linux 主机�
 
 本分支还支持每天、每周指定日期或按自定义小时间隔自动备份，失败后在计划时段内自动重试。可在设备卡片查看电量和存储信息，在备份浏览器按应用和分类查看空间占用，定位大文件。
 
-> 使用本分支的 [v1.6.1-1](CHANGELOG.md#v161-1) 时，请在运行 `docker compose up -d` 前将 `compose.yaml` 中的 `image` 改为 `ghcr.io/jozoazhua/iosbackup:v1.6.1-1`。下方快速开始下载的配置默认使用上游镜像。本分支的 Compose 默认关闭远程 USB 连接器。其他配置如需关闭，请在容器环境中显式设置 `IOSBK_CONNECTOR_ENABLED=false`，否则程序默认开启。
+> 使用本分支的 [v1.6.1-2](CHANGELOG.md#v161-2) 时，请在运行 `docker compose up -d` 前将 `compose.yaml` 中的 `image` 改为 `ghcr.io/jozoazhua/iosbackup:v1.6.1-2`。下方快速开始下载的配置默认使用上游镜像。本分支的 Compose 默认关闭远程 USB 连接器。其他配置如需关闭，请在容器环境中显式设置 `IOSBK_CONNECTOR_ENABLED=false`，否则程序默认开启。
+>
+> 升级前请删除旧的 `IOSBK_WIFI_BACKEND=usbmuxd2` 或改为 `IOSBK_WIFI_BACKEND=netmuxd`，否则容器会启动失败。保留原有 `/var/lib/lockdown` 挂载。
 
 ## 快速开始
 
@@ -124,7 +126,7 @@ NAS 没有 USB 口？可直接使用[远程 USB 连接器](docs/manual/connector
 
 ## 版本历史
 
-本分支 v1.6.1-1 合并了上游 v1.6.1，保留备份分析、差异对比、保留策略和锁屏重试，仍使用 usbmuxd2。详见[本分支发布说明](CHANGELOG.md#v161-1)。
+本分支 v1.6.1-2 采用官方 usbmuxd，改进 USB 热插拔、配对与故障恢复，保留备份分析、差异对比、保留策略和锁屏重试。详见[本分支发布说明](CHANGELOG.md#v161-2)。
 
 上游 v1.6.1：历史备份保存支持断点续接与重启/断电保护（不再因重启丢失刚传完的备份），新增网页暗黑模式与首次向导第 4 步实时进度，优化 Linux Wi-Fi 备份速度，将远程 USB 连接器转为正式功能并默认开启，修复未加密设备保存历史失败、外部 usbmuxd 冲突与打开网页时停机卡 10 秒等问题，并增强默认日志下的失败原因提示。详见[发布说明](CHANGELOG.md#v161)。
 

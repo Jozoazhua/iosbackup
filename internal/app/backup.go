@@ -310,10 +310,19 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		}
 		err = app.startHistoryCurrentWrite(job, history)
 		if err == nil {
-			job.metrics.startCommand(time.Now(), effectiveRequest.Mode)
-			cmdOutcome = app.runBackupCommandOutcome(job.ctx, job.cancel, device, job.id, backupDir, effectiveRequest)
-			err = cmdOutcome.Err
-			job.metrics.endCommand(time.Now())
+			app.mu.RLock()
+			epochMismatch := job.connEpochSet && app.connectionEpochUnsafe(device) != job.connEpoch
+			app.mu.RUnlock()
+			if epochMismatch {
+				err = errConnectionUnavailable
+			} else if blockErr := app.usbMuxBlockError(device); blockErr != nil {
+				err = blockErr
+			} else {
+				job.metrics.startCommand(time.Now(), effectiveRequest.Mode)
+				cmdOutcome = app.runBackupCommandOutcome(job.ctx, job.cancel, device, job.id, backupDir, effectiveRequest)
+				err = cmdOutcome.Err
+				job.metrics.endCommand(time.Now())
+			}
 		}
 	}
 	if !cmdOutcome.ConfirmedSuccess && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) && context.Cause(job.ctx) != nil {

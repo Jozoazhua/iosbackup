@@ -28,7 +28,7 @@
   <sub>English console · Wi-Fi devices, backup progress, and backup history.</sub>
 </p>
 
-iOS Backup lets you back up an iPhone or iPad to your own Linux host or NAS through a browser. It is designed for one administrator and runs libimobiledevice, usbmuxd2, and netmuxd in a privileged container. It supports USB device discovery, scheduled backups, read-only backup inspection, and optional notifications.
+iOS Backup lets you back up an iPhone or iPad to your own Linux host or NAS through a browser. It is designed for one administrator and runs libimobiledevice, usbmuxd, and netmuxd in a privileged container. It supports USB device discovery, scheduled backups, read-only backup inspection, and optional notifications.
 
 ## Backup analysis and management
 
@@ -44,7 +44,9 @@ Files of equal size are marked as unverified by default. You can optionally veri
 
 This fork also supports daily, weekly and hourly schedules with automatic retries within the scheduled window. Check battery and storage on the device card, then use the backup browser to find large files and see usage by app and category.
 
-> To use [v1.6.1-1](CHANGELOG.md#v161-1) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.1-1` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image. This fork's Compose file disables Remote USB Connector by default. With other configurations, explicitly set `IOSBK_CONNECTOR_ENABLED=false` to keep it off. The application default is on.
+> To use [v1.6.1-2](CHANGELOG.md#v161-2) of this fork, set `image` in `compose.yaml` to `ghcr.io/jozoazhua/iosbackup:v1.6.1-2` before running `docker compose up -d`. The quick start below downloads a configuration that defaults to the upstream image. This fork's Compose file disables Remote USB Connector by default. With other configurations, explicitly set `IOSBK_CONNECTOR_ENABLED=false` to keep it off. The application default is on.
+>
+> Before upgrading, remove `IOSBK_WIFI_BACKEND=usbmuxd2` or set `IOSBK_WIFI_BACKEND=netmuxd` to avoid a startup failure. Keep the existing `/var/lib/lockdown` mount.
 
 ## Quick start
 
@@ -124,7 +126,7 @@ See [Operations](docs/OPERATIONS.md) for detailed troubleshooting.
 
 ## Version history
 
-This fork's [v1.6.1-1](CHANGELOG.md#v161-1) integrates upstream v1.6.1, retains backup analysis, comparison, retention and device-lock retries, and continues to use usbmuxd2.
+This fork's [v1.6.1-2](CHANGELOG.md#v161-2) uses official usbmuxd with improved USB hotplug, pairing and crash recovery. Backup analysis, comparison, retention and device-lock retries remain available.
 
 Upstream v1.6.1 makes saving backups into history crash-safe and resumable across restarts, adds system-aware dark mode, speeds up Linux Wi-Fi backups with TCP auto-tuning, brings live backup progress into Onboarding Step 4, enables the Core Remote USB Connector by default, improves failure and host-usbmuxd diagnostics, and fixes unencrypted backup history saves and slow shutdowns when Web UI tabs are open. See the [release notes](CHANGELOG.md#v161).
 
