@@ -26,6 +26,7 @@ type backupPerformance struct {
 	BucketSeconds int64            `json:"bucket_seconds"`
 	Samples       []int64          `json:"samples,omitempty"`
 	Cloned        int64            `json:"cloned_bytes"`
+	Reused        int64            `json:"reused_bytes,omitempty"`
 	Copied        int64            `json:"copied_bytes"`
 }
 
@@ -54,7 +55,8 @@ func (m *backupMeter) copyProgress(r backupstore.CopyReport) {
 	switch r.Phase {
 	case "completed", "failed", "cancelled":
 		m.Cloned += r.ClonedBytes
-		m.Copied += r.Bytes - r.ClonedBytes
+		m.Reused += r.ReusedBytes
+		m.Copied += r.Bytes - r.ClonedBytes - r.ReusedBytes
 	}
 }
 

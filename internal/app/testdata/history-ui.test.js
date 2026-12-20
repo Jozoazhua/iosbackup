@@ -183,13 +183,14 @@ for(const locale of ['en','zh-CN'])test('performance, space and compatible histo
  const points=[{...p,id:'new'},{...p,id:'pending',state:'pending'},{...p,id:'other',generation_id:'old'},{...p,id:'old'}];
  f.setData({points,total:4,policy:{enabled:true,count:2},storage:{state:'available',available_bytes:5,total_bytes:100},current_source:{kind:'point',point_id:'new',available:true}});
  const job={started_at:p.completed_at,source:'manual',state:'succeeded',requested_mode:'auto',observed_mode:'incremental',performance:{
-  total_ms:11000,device_ms:10000,prepare_ms:1000,metered:true,bucket_seconds:10,samples:[500],received:500,sent:5,messages:3,connection:'USB',effective:'auto',encryption:'unencrypted',copied_bytes:100,peak_10s_bytes:500}};
+  total_ms:11000,device_ms:10000,prepare_ms:1000,metered:true,bucket_seconds:10,samples:[500],received:500,sent:5,messages:3,connection:'USB',effective:'auto',encryption:'unencrypted',copied_bytes:100,reused_bytes:240,peak_10s_bytes:500}};
  f.responses.set('/api/backup-history/A/performance',[job]);
  f.responses.set('/api/backup-history/A/diff',{before:1,after:2,changed:1,files:[{domain:'D',path:'<private>',kind:'changed',before:1,after:2}],categories:{},apps:{}});
  const flush=()=>new Promise(setImmediate),text=()=>f.flatten(body).map(c=>c.textContent);
  await f.open();await flush();
  assert.ok(text().includes('50 B/s')); assert.ok(text().includes('500 B'));
  assert.ok(text().includes(catalogs[locale]['insights.copied']));assert.ok(text().includes('100 B'));
+ assert.ok(text().includes(catalogs[locale]['insights.reused']));assert.ok(text().includes('240 B'));
  const nav=body.children[0];
  await nav.children[1].onclick();assert.ok(text().includes(catalogs[locale]['insights.low']));
  await nav.children[2].onclick();await flush();

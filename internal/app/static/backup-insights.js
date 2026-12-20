@@ -46,7 +46,9 @@
   }
   const avg = p => p.metered && p.device_ms > 0 ? p.received * 1000 / p.device_ms : null;
   function copyMetrics(host,p) {
-    metrics(host,[[t('cloned'),bytes(p.cloned_bytes)],[t('copied'),bytes(p.copied_bytes)]]);
+    const rows=[[t('cloned'),bytes(p.cloned_bytes)],[t('copied'),bytes(p.copied_bytes)]];
+    if (p.reused_bytes) rows.push([t('reused'),bytes(p.reused_bytes)]);
+    metrics(host,rows);
   }
   function report(host, job, previous) {
     if (!host) return;
@@ -77,7 +79,7 @@
     }
     breakdown(host,[[t('prepare'),p.prepare_ms],[t('device'),p.device_ms],
       [tr('check.title'),p.check_ms],[t('commit'),p.history_ms]],p.total_ms);
-    if (p.cloned_bytes || p.copied_bytes) copyMetrics(host,p);
+    if (p.cloned_bytes || p.copied_bytes || p.reused_bytes) copyMetrics(host,p);
     if (p.device_ms>0 && Object.keys(phases).length) {
       const details=node('details');
       details.append(node('summary',t('timing',{share:Math.round(100*p.device_ms/p.total_ms)})));
@@ -121,7 +123,7 @@
       meter.setAttribute('aria-label',t('used')); host.append(meter);
       if (free<total/10) note(host,t('low'),true);
     }
-    const last=jobs.find(j=>j.performance.cloned_bytes || j.performance.copied_bytes);
+    const last=jobs.find(j=>j.performance.cloned_bytes || j.performance.copied_bytes || j.performance.reused_bytes);
     if (last) {
       note(host,t('lastCopy',{time:date(last.started_at)}));
       copyMetrics(host,last.performance);

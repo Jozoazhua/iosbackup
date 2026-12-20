@@ -253,6 +253,13 @@ func (app *application) runBackupJob(job *backupJob) (retErr error) {
 		}
 		defer func() {
 			if history.active && check == nil {
+				if history.retry != nil && retErr != nil && job.ctx.Err() == nil {
+					if _, code := backupFailureState(retErr); code == "device_locked" {
+						app.backupStorage.keepRetry(udid, history.retry, 30*time.Minute)
+						app.setHistoryJobState(job, "not_saved")
+						return
+					}
+				}
 				ctx, cancel := context.WithTimeout(context.Background(), historyIOTimeout)
 				defer cancel()
 				if err := history.store.AbortWork(ctx, history.work.ID); err != nil {

@@ -10,7 +10,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -18,11 +20,15 @@ import (
 )
 
 type CopyOptions struct {
+	TrackRetry   bool
+	Retry        *RetryCopy
 	PreferClone  bool
 	ReserveBytes uint64
 	Progress     func(CopyReport)
 }
 type CopyReport struct {
+	ReusedBytes    int64
+	proof          *RetryCopy
 	Phase          string
 	TotalsKnown    bool
 	TotalFiles     int64
@@ -96,6 +102,9 @@ func walkTreeDepth(ctx context.Context, root *os.Root, initialDepth int, leaveDi
 			return ErrUnsafe
 		}
 		if err = visit(path, info); err != nil {
+			if err == fs.SkipDir && info.IsDir() {
+				return nil
+			}
 			return err
 		}
 		if !info.IsDir() {
@@ -275,8 +284,7 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 		return report, err
 	}
 	entries := uint64(before.Files + before.Directories)
-	// 先仅检查探测与目录所需余量；克隆能力确认前不按整份逻辑大小拒绝。
-	if err = checkCapacity(cap, 0, entries, reserve); err != nil {
+	if err = checkCapacity(cap, 0, 1, reserve); err != nil {
 		return report, err
 	}
 	if err = os.Mkdir(dstPath, 0700); err != nil {
@@ -295,6 +303,24 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 		}
 	}
 	needed := uint64(before.Bytes)
+	var payload payloadStamp
+	if options.Retry != nil {
+		payload, err = options.Retry.transfer(ctx, srcPath, dst, before)
+		if err != nil {
+			return report, err
+		}
+		if err = options.Retry.Discard(); err != nil {
+			return report, err
+		}
+		entries -= uint64(payload.Files + payload.Directories)
+		needed -= uint64(payload.Bytes)
+		report.Bytes, report.Files, report.AllocatedBytes = payload.Bytes, payload.Files, payload.allocated
+		report.ReusedBytes = payload.Bytes
+		if report.ReusedBytes > 0 {
+			report.Mode = "reuse"
+		}
+	}
+	track := options.TrackRetry && !clone && (runtime.GOOS == "linux" || runtime.GOOS == "darwin")
 	if clone {
 		// 为新目录项、共享块引用和后续写入留余量；实际配额仍由写入错误确认。
 		needed = saturatedProduct(entries, 4096)
@@ -319,14 +345,22 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 		if err = f.Chmod(info.Mode().Perm()); err != nil {
 			return err
 		}
-		return setFileTime(f, info.ModTime())
-	}
-	err = walkTreeDepth(ctx, src, 0, restoreDir, func(path string, info os.FileInfo) error {
-		if info.IsDir() {
-			if path != "." {
-				return dst.Mkdir(path, 0700)
+		if err = setFileTime(f, info.ModTime()); err != nil {
+			return err
+		}
+		if track && payloadBucket(path) {
+			outInfo, err := f.Stat()
+			if err != nil {
+				return err
 			}
-			return nil
+			payload.add(path, outInfo)
+		}
+		return nil
+	}
+	var progressMu sync.Mutex
+	copyOne := func(ctx context.Context, path string, info os.FileInfo, buffer []byte) error {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		in, err := src.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {
@@ -366,12 +400,12 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 					return err
 				}
 			}
-			if report.ClonedFiles > 0 {
+			if clone && report.ClonedFiles > 0 {
 				report.Mode = "mixed"
-			} else {
-				report.Mode = "copy"
 			}
 			err = copyFileData(ctx, out, in, initial.Size(), buffer, func(n int64) {
+				progressMu.Lock()
+				defer progressMu.Unlock()
 				report.Bytes += n
 				emit(false)
 			})
@@ -399,6 +433,11 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 		if err = out.Close(); err != nil {
 			return err
 		}
+		progressMu.Lock()
+		defer progressMu.Unlock()
+		if track {
+			payload.add(path, output)
+		}
 		report.Files++
 		report.AllocatedBytes += allocatedBytes(output)
 		if cloned {
@@ -413,6 +452,69 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 		}
 		emit(false)
 		return nil
+	}
+	// Bound parallelism and memory independently of the number of files.
+	// Finish each batch before restoring directory times or copying a large file.
+	const workers = 4
+	type item struct {
+		path string
+		info os.FileInfo
+	}
+	var batch []item
+	var buffers [workers][]byte
+	buffers[0] = buffer
+	flush := func() error {
+		if len(batch) == 0 {
+			return nil
+		}
+		batchCtx, cancel := context.WithCancelCause(ctx)
+		defer cancel(nil)
+		var group sync.WaitGroup
+		for worker := 0; worker < min(workers, len(batch)); worker++ {
+			group.Go(func() {
+				if buffers[worker] == nil {
+					buffers[worker] = make([]byte, len(buffer))
+				}
+				for i := worker; i < len(batch); i += workers {
+					if err := copyOne(batchCtx, batch[i].path, batch[i].info, buffers[worker]); err != nil {
+						cancel(err)
+						return
+					}
+				}
+			})
+		}
+		group.Wait()
+		batch = batch[:0]
+		return context.Cause(batchCtx)
+	}
+	finishDir := func(path string, info os.FileInfo) error {
+		if err := flush(); err != nil {
+			return err
+		}
+		return restoreDir(path, info)
+	}
+	reused := report.ReusedBytes
+	err = walkTreeDepth(ctx, src, 0, finishDir, func(path string, info os.FileInfo) error {
+		if info.IsDir() {
+			if reused > 0 && payloadBucket(path) {
+				return fs.SkipDir
+			}
+			if path != "." {
+				return dst.Mkdir(path, 0700)
+			}
+			return nil
+		}
+		if !clone && before.Files >= 32 && info.Size() <= 1<<20 {
+			batch = append(batch, item{path, info})
+			if len(batch) == 128 {
+				return flush()
+			}
+			return nil
+		}
+		if err := flush(); err != nil {
+			return err
+		}
+		return copyOne(ctx, path, info, buffer)
 	})
 	if err != nil {
 		return report, err
@@ -425,6 +527,9 @@ func copyTreeWith(ctx context.Context, source, destination string, options CopyO
 	}
 	if before != after {
 		return report, ErrChanged
+	}
+	if track {
+		report.proof = &RetryCopy{source: srcPath, before: before, payload: payload}
 	}
 	if report.ClonedFiles == report.Files && report.Files > 0 {
 		report.Mode = "clone"

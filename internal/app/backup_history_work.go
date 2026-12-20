@@ -8,8 +8,51 @@ import (
 	"time"
 )
 
+// A lock failure can occur hours after preparing a full copy. Keep one
+// short-lived, unpublished transaction per device for the next attempt.
+type historyRetry struct {
+	copy  *backupstore.RetryCopy
+	timer *time.Timer
+}
+
+func (m *backupStorage) keepRetry(udid string, copy *backupstore.RetryCopy, ttl time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.retries == nil {
+		m.retries = make(map[string]*historyRetry)
+	}
+	r := &historyRetry{copy: copy}
+	m.retries[udid] = r
+	r.timer = time.AfterFunc(ttl, func() {
+		m.mu.Lock()
+		if m.retries[udid] != r {
+			m.mu.Unlock()
+			return
+		}
+		delete(m.retries, udid)
+		m.mu.Unlock()
+		// If storage is unavailable, normal orphan recovery will retry.
+		_ = copy.Discard()
+	})
+}
+
+func (m *backupStorage) takeRetry(udid string) *backupstore.RetryCopy {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r := m.retries[udid]; r != nil {
+		delete(m.retries, udid)
+		r.timer.Stop()
+		return r.copy
+	}
+	return nil
+}
+
 // 只在设备写入互斥内，或启动时执行。事务恢复必须先完成。
 func (m *backupStorage) reclaimHistoryWork(ctx context.Context, udid string) error {
+	return m.reclaimExcept(ctx, udid, nil)
+}
+
+func (m *backupStorage) reclaimExcept(ctx context.Context, udid string, retry *backupstore.RetryCopy) error {
 	st, err := m.deviceState(udid)
 	if err != nil || st.EpochID == "" {
 		return err
@@ -56,7 +99,7 @@ func (m *backupStorage) reclaimHistoryWork(ctx context.Context, udid string) err
 			return err
 		}
 		for _, id := range ids {
-			if catalog.StoreID == st.WritableStore && id == st.WritableID {
+			if retry.Matches(s, id) || (catalog.StoreID == st.WritableStore && id == st.WritableID) {
 				continue
 			}
 			if err = s.AbortWork(ctx, id); err != nil {

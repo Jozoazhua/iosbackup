@@ -55,6 +55,7 @@ func (st historyDeviceState) reducesRetention(p backupstore.Policy) bool {
 }
 
 type backupHistoryRun struct {
+	retry      *backupstore.RetryCopy
 	forceFull  bool
 	state      historyDeviceState
 	store      *backupstore.Store
@@ -238,7 +239,18 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 	if err != nil {
 		return nil, err
 	}
-	if err = m.reclaimHistoryWork(job.ctx, job.udid); err != nil {
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	retry := m.takeRetry(job.udid)
+	if !policy.Enabled || job.historyPolicyOnly || job.request.Mode == "full" || st.Root != root || st.Phase != "active" {
+		retry = nil
+	}
+	if retry != nil {
+		defer retry.Discard()
+	}
+	if err = m.reclaimExcept(job.ctx, job.udid, retry); err != nil {
 		return nil, err
 	}
 	st, err = m.deviceState(job.udid)
@@ -251,11 +263,6 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 	app.reportHistoryPreparation(job, backupstore.CopyReport{Phase: "waiting"})
 	ctx, cancel := context.WithTimeout(job.ctx, historyIOTimeout)
 	defer cancel()
-	root, err = filepath.Abs(root)
-	if err != nil {
-		return nil, err
-	}
-	root = filepath.Clean(root)
 	if !safeBackupRoot(root) {
 		return nil, backupstore.ErrUnsafe
 	}
@@ -391,11 +398,16 @@ func (app *application) prepareBackupHistory(job *backupJob, root string) (*back
 			}
 		}
 	}
-	work, _, err := m.prepareFrom(ctx, id, job.id, sourceStore, baseline, app.historyCopyOptions(job))
+	options := app.historyCopyOptions(job)
+	if baseline != "" && sourceStore == id {
+		options.TrackRetry = true
+		options.Retry = retry
+	}
+	work, report, err := m.prepareFrom(ctx, id, job.id, sourceStore, baseline, options)
 	if err != nil {
 		return nil, err
 	}
-	return &backupHistoryRun{state: st, store: store, work: work, generation: gen, active: true, forceFull: baseline == ""}, nil
+	return &backupHistoryRun{state: st, store: store, work: work, generation: gen, active: true, retry: store.RetryCopy(work, report), forceFull: baseline == ""}, nil
 }
 func (limit plistReadLimit) historyBaselineMetadata(ctx context.Context, store *backupstore.Store, p backupstore.Point, g backupstore.Generation) bool {
 	if !sameBackupGeneration(p.Generation, g) {

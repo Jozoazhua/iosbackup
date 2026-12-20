@@ -24,6 +24,7 @@ type historyLocations struct {
 	Stores  []historyLocation             `json:"stores"`
 }
 type backupStorage struct {
+	retries     map[string]*historyRetry
 	plistLimit  plistReadLimit
 	recovery    map[string]backupstore.RecoveryReport
 	mu          sync.Mutex
@@ -390,6 +391,10 @@ func (m *backupStorage) prepareFrom(ctx context.Context, id, job, sourceID, base
 }
 func (m *backupStorage) close() error {
 	m.mu.Lock()
+	for _, r := range m.retries {
+		r.timer.Stop()
+	}
+	clear(m.retries)
 	stores := make([]*backupstore.Store, 0, len(m.stores))
 	for _, s := range m.stores {
 		stores = append(stores, s)
